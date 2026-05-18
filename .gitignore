@@ -1,0 +1,14 @@
+# The usual ones
+*.exe
+*.csv
+*.zip
+*.log
+*.png
+.vscode/
+cache/
+__pycache__/
+output/
+
+# AI stuff
+*-SKILL.md
+SKILL.md
