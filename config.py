@@ -6,6 +6,7 @@ REQUEST_TIMEOUT = 8  # Timeout sekundėmis
 
 # Išvesties failai
 OUTPUT_DIR = "output"
+CO_MATRIX = "co_publication_matrix.csv"
 DATA_CACHE_FILE = "cache/employees_data.json"
 MATRIX_CACHE_FILE = "cache/publication_matrix.json"
 

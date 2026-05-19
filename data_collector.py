@@ -16,6 +16,7 @@ from config import (
 	DATA_CACHE_FILE,
 	MATRIX_CACHE_FILE,
 	OUTPUT_DIR,
+	CO_MATRIX,
 	REQUEST_DELAY,
 	REQUEST_TIMEOUT,
 	USER_AGENT,
@@ -246,7 +247,7 @@ def collect_employees_and_matrix(max_employees: Optional[int] = None) -> Dict[st
 	with open(MATRIX_CACHE_FILE, "w", encoding="utf-8") as f:
 		json.dump(payload, f, ensure_ascii=False, indent=2)
 
-	csv_path = os.path.join(OUTPUT_DIR, "co_publication_matrix.csv")
+	csv_path = os.path.join(OUTPUT_DIR, CO_MATRIX) # FIXME: <--- no hardcode name
 	with open(csv_path, "w", encoding="utf-8", newline="") as f:
 		writer = csv.writer(f)
 		names = [w.name for w in employees]
