@@ -8,6 +8,11 @@
 - kuo maziau informacijos uzhardcodinta apie scrap'inama puslapi (na bet iki pilno dinamiskumo vistiek toli)
 - labai geras, nespagetiskas, perskaiomas kodas
 
-## problemos:
 
-- ziurint i matrica, svoriai nesutampa su docento pavyzdiniu paveikslu? gal buvo naudojama senesne informacija??
+## TODO's
+
+- splittint kodo nuo data_collector ir data_visualizer i data_processor
+- vizualizacijoj Vardenis Pavardenis -> VP (Right alligned)
+- departament lookups csv?? (nebent cache'as uztektinai geras)
+- pabandyt faktorint kodo su pandas (trumpesnis kodas geriau atrodys)
+- daugiau komentint koda (kol nepamirsau ka kas daro)

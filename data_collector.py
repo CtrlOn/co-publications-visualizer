@@ -6,7 +6,7 @@ import time
 import unicodedata
 from dataclasses import dataclass, asdict
 from itertools import combinations
-from typing import Dict, List, Optional, Sequence, Tuple
+from typing import Dict, List, Optional, Tuple
 from urllib.parse import quote_plus, urljoin
 
 import requests
@@ -184,7 +184,7 @@ def _parse_authors_and_pub_key(publication_text: str) -> Tuple[List[str], str]:
 	return author_keys, pub_key
 
 
-def collect_employees_and_matrix(max_employees: Optional[int] = None) -> Dict[str, object]:
+def collect_employees_and_matrix(max_employees: Optional[int] = None) -> Dict[str, object]: # FIXME: split to data_processor.py the csv stuffs
 	_ensure_output_dirs()
 
 	session = requests.Session()
@@ -247,7 +247,7 @@ def collect_employees_and_matrix(max_employees: Optional[int] = None) -> Dict[st
 	with open(MATRIX_CACHE_FILE, "w", encoding="utf-8") as f:
 		json.dump(payload, f, ensure_ascii=False, indent=2)
 
-	csv_path = os.path.join(OUTPUT_DIR, CO_MATRIX) # FIXME: <--- no hardcode name
+	csv_path = os.path.join(OUTPUT_DIR, CO_MATRIX)
 	with open(csv_path, "w", encoding="utf-8", newline="") as f:
 		writer = csv.writer(f)
 		names = [w.name for w in employees]
