@@ -8,7 +8,7 @@ from sklearn.decomposition import PCA
 from sklearn.manifold import MDS
 from sklearn.preprocessing import StandardScaler
 
-from config import OUTPUT_DIR, MATRIX_CACHE_FILE, CO_MATRIX
+from config import OUTPUT_DIR, MATRIX_CACHE_FILE, EMPLOYEE_CACHE_FILE
 
 
 def _ensure_output():
@@ -16,35 +16,21 @@ def _ensure_output():
 
 
 def load_matrix() -> tuple[List[str], np.ndarray]:
-    if os.path.exists(MATRIX_CACHE_FILE):
-        with open(MATRIX_CACHE_FILE, "r", encoding="utf-8") as f:
-            payload = json.load(f)
-        employees = [e["name"] for e in payload.get("employees", [])]
-        matrix = np.array(payload.get("matrix", []), dtype=float)
-        return employees, matrix
-
-    # fallback to CSV
-    csv_path = os.path.join(OUTPUT_DIR, CO_MATRIX) # FIXME: split to data_processor.py the csv stuffs
-    if not os.path.exists(csv_path):
-        raise FileNotFoundError("No matrix cache found (json or csv).")
-
-    import csv
-
-    with open(csv_path, "r", encoding="utf-8") as f:
-        reader = csv.reader(f)
-        rows = list(reader)
-
-    names = rows[0][1:]
-    mat = []
-    for row in rows[1:]:
-        mat.append([int(x) for x in row[1:]])
-
-    return names, np.array(mat, dtype=float)
+    if not os.path.exists(EMPLOYEE_CACHE_FILE) or not os.path.exists(MATRIX_CACHE_FILE):
+        raise FileNotFoundError("Cache files not found. Run data_collector first.")
+    
+    with open(EMPLOYEE_CACHE_FILE, "r", encoding="utf-8") as f:
+        employees = json.load(f)
+    
+    data = np.load(MATRIX_CACHE_FILE)
+    matrix_array = data["matrix"]
+    
+    names = [e["name"] for e in employees]
+    return names, matrix_array
 
 
 def counts_to_dissimilarity(matrix: np.ndarray) -> np.ndarray:
     with np.errstate(divide="ignore"):
-        # 1 / (a + 1)
         D = 1.0 / (matrix + 1.0)
     np.fill_diagonal(D, 0.0)
     return D
