@@ -42,19 +42,30 @@ def embedding_pca(dissim: np.ndarray) -> np.ndarray:
     return pca.fit_transform(scaled)
 
 
-def embedding_smacof(dissim: np.ndarray) -> np.ndarray:
-    mds = MDS(
-        n_components=2,
-        metric_mds=True,
-        metric="precomputed",
-        init="classical_mds",
-        n_init=1,
-        max_iter=3000,
-        eps=1e-9,
-        random_state=0,
-    )
-    coords = mds.fit_transform(dissim)
-    return coords
+def embedding_smacof(dissim: np.ndarray, attempts: int = 1) -> np.ndarray:
+    if attempts < 1:
+        raise ValueError("attempts must be >= 1")
+
+    best_coords = None
+    best_stress = float("inf")
+
+    for seed in range(attempts):
+        mds = MDS(
+            n_components=2,
+            metric_mds=True,
+            metric="precomputed",
+            init="random",
+            n_init=1,
+            max_iter=3000,
+            eps=1e-9,
+            random_state=seed,
+        )
+        coords = mds.fit_transform(dissim)
+        if mds.stress_ < best_stress:
+            best_stress = mds.stress_
+            best_coords = coords
+
+    return best_coords
 
 
 def _initials(full_name: str) -> str:
@@ -99,7 +110,7 @@ def plot_embedding(names: List[str], groups: List[str], coords: np.ndarray, out_
     plt.close(fig)
 
 
-def main():
+def main(attempts: int = 1):
 
     os.makedirs(OUTPUT_DIR, exist_ok=True)
     names, groups, mat = load_matrix()
@@ -109,7 +120,7 @@ def main():
     dissim = counts_to_dissimilarity(mat)
 
     pca_coords = embedding_pca(dissim)
-    smacof_coords = embedding_smacof(dissim)
+    smacof_coords = embedding_smacof(dissim, attempts=attempts)
 
     plot_embedding(names, groups, pca_coords, os.path.join(OUTPUT_DIR, PCA_PLOT_FILE))
     plot_embedding(names, groups, smacof_coords, os.path.join(OUTPUT_DIR, SMACOF_PLOT_FILE))

@@ -22,7 +22,19 @@ def _clear_cache() -> None:
 
 
 def main() -> None:
-	clean_requested = len(sys.argv) > 1 and sys.argv[1].lower() == "clean"
+	args = [arg.lower() for arg in sys.argv[1:]]
+	clean_requested = "clean" in args
+	attempts = 1
+
+	for arg in args:
+		if arg.startswith("attempts="):
+			try:
+				attempts = int(arg.split("=", 1)[1])
+			except ValueError as exc:
+				raise SystemExit("Neteisingas attempts formatas. Naudokite attempts=<sveikas_skaicius>.") from exc
+
+	if attempts < 1:
+		raise SystemExit("attempts turi buti >= 1")
 
 	if clean_requested:
 		_clear_cache()
@@ -35,7 +47,7 @@ def main() -> None:
 	else:
 		print("Talpykla jau egzistuoja, naudojama esama informacija. Norėdami išvalyti talpyklą, paleiskite su 'clean' argumentu.")
 
-	visualize()
+	visualize(attempts=attempts)
 	print("Vizualizacijos sukurtos: output/DMSTI_employees-pca.png, output/DMSTI_employees-smacof.png")
 
 
