@@ -107,7 +107,7 @@ def _extract_employees(session: requests.Session) -> List[Employee]:
 
 	employees: List[Employee] = []
 	seen_names: set[str] = set()
-	current_group: Optional[str] = None
+	current_group: str = ""
 
 	for h3 in soup.find_all("h3"):
 		heading_text = _normalize_space(h3.get_text(" ", strip=True))
