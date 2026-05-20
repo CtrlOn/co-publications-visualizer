@@ -1,19 +1,24 @@
 import os
 import sys
 
-from config import EMPLOYEE_CACHE_FILE, MATRIX_CACHE_FILE
+from config import CACHE_DIR, EMPLOYEE_CACHE_FILE, MATRIX_CACHE_FILE
 from data_collector import collect_employees_and_matrix
 from data_visualizer import main as visualize
 
 
+def _cache_path(filename: str) -> str:
+	return os.path.join(CACHE_DIR, filename)
+
+
 def _cache_is_ready() -> bool:
-	return os.path.exists(EMPLOYEE_CACHE_FILE) and os.path.exists(MATRIX_CACHE_FILE)
+	return os.path.exists(_cache_path(EMPLOYEE_CACHE_FILE)) and os.path.exists(_cache_path(MATRIX_CACHE_FILE))
 
 
 def _clear_cache() -> None:
 	for path in (EMPLOYEE_CACHE_FILE, MATRIX_CACHE_FILE):
-		if os.path.exists(path):
-			os.remove(path)
+		cache_path = _cache_path(path)
+		if os.path.exists(cache_path):
+			os.remove(cache_path)
 
 
 def main() -> None:
@@ -26,12 +31,12 @@ def main() -> None:
 		data = collect_employees_and_matrix()
 		employee_count = len(data["employees"])
 		print(f"Surinkta darbuotoju: {employee_count}")
-		print("Irasyti failai: cache/employees_data.json, cache/publication_matrix.npz")
+		print(f"Irasyti failai: {_cache_path(EMPLOYEE_CACHE_FILE)}, {_cache_path(MATRIX_CACHE_FILE)}")
 	else:
-		print("Cache already present, skipping data collection.")
+		print("Talpykla jau egzistuoja, naudojama esama informacija. Norėdami išvalyti talpyklą, paleiskite su 'clean' argumentu.")
 
 	visualize()
-	print("Vizualizacijos irasyta: output/DMSTI_employees-pca.png, output/DMSTI_employees-smacof.png")
+	print("Vizualizacijos sukurtos: output/DMSTI_employees-pca.png, output/DMSTI_employees-smacof.png")
 
 
 if __name__ == "__main__":

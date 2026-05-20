@@ -5,8 +5,10 @@ REQUEST_TIMEOUT = 8  # Timeout sekundėmis
 
 
 # Išvesties failai
-EMPLOYEE_CACHE_FILE = "cache/employees_data.json"
-MATRIX_CACHE_FILE = "cache/publication_matrix.npz"
+CACHE_DIR = "cache"
+EMPLOYEE_CACHE_FILE = "employees_data.json"
+MATRIX_CACHE_FILE = "publication_matrix.npz"
+
 OUTPUT_DIR = "output"
 PCA_PLOT_FILE = "DMSTI_employees-pca.png"
 SMACOF_PLOT_FILE = "DMSTI_employees-smacof.png"

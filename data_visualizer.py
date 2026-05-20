@@ -10,17 +10,20 @@ from sklearn.decomposition import PCA
 from sklearn.manifold import MDS
 from sklearn.preprocessing import StandardScaler
 
-from config import OUTPUT_DIR, MATRIX_CACHE_FILE, EMPLOYEE_CACHE_FILE, PCA_PLOT_FILE, SMACOF_PLOT_FILE
+from config import CACHE_DIR, OUTPUT_DIR, MATRIX_CACHE_FILE, EMPLOYEE_CACHE_FILE, PCA_PLOT_FILE, SMACOF_PLOT_FILE
 
 
 def load_matrix() -> Tuple[List[str], List[str], np.ndarray]:
-    if not os.path.exists(EMPLOYEE_CACHE_FILE) or not os.path.exists(MATRIX_CACHE_FILE):
+    employee_cache_file = os.path.join(CACHE_DIR, EMPLOYEE_CACHE_FILE)
+    matrix_cache_file = os.path.join(CACHE_DIR, MATRIX_CACHE_FILE)
+
+    if not os.path.exists(employee_cache_file) or not os.path.exists(matrix_cache_file):
         raise FileNotFoundError("Cache files not found. Run data_collector first.")
 
-    with open(EMPLOYEE_CACHE_FILE, "r", encoding="utf-8") as f:
+    with open(employee_cache_file, "r", encoding="utf-8") as f:
         employees = json.load(f)
 
-    data = np.load(MATRIX_CACHE_FILE)
+    data = np.load(matrix_cache_file)
     matrix_array = data["matrix"]
 
     names = [e["name"] for e in employees]
@@ -92,7 +95,7 @@ def plot_embedding(names: List[str], groups: List[str], coords: np.ndarray, out_
 
 
 def main():
-    
+
     os.makedirs(OUTPUT_DIR, exist_ok=True)
     names, groups, mat = load_matrix()
     if mat.size == 0:
@@ -105,8 +108,6 @@ def main():
 
     plot_embedding(names, groups, pca_coords, os.path.join(OUTPUT_DIR, PCA_PLOT_FILE))
     plot_embedding(names, groups, smacof_coords, os.path.join(OUTPUT_DIR, SMACOF_PLOT_FILE))
-
-    print(f"Saved: {OUTPUT_DIR}/{PCA_PLOT_FILE}, {OUTPUT_DIR}/{SMACOF_PLOT_FILE}")
 
 
 if __name__ == "__main__":

@@ -13,6 +13,7 @@ import requests
 from bs4 import BeautifulSoup, Tag
 
 from config import (
+    CACHE_DIR,
 	EMPLOYEE_CACHE_FILE,
 	MATRIX_CACHE_FILE,
 	OUTPUT_DIR,
@@ -22,10 +23,15 @@ from config import (
 )
 
 
+# Scraperio filtrai
 MII_BASE_URL = "https://www.mii.lt"
 DEPARTMENTS_URL = f"{MII_BASE_URL}/struktura/moksliniai-padaliniai"
 STAFF_BY_DEPARTMENT_URL = f"{MII_BASE_URL}/struktura/darbuotojai/pagal-akademinius-padalinius"
+EMPLOYEE_PROFILE_PATH_FRAGMENT = "/struktura/darbuotojai/"
+
 ELABA_BASE_URL = "https://elaba.mb.vu.lt/dmsti/"
+
+SCIENTIFIC_GROUP_KEYWORDS = ("grupe", "laboratorija")
 
 
 @dataclass
@@ -48,7 +54,7 @@ def _normalize_name_key(name: str) -> str:
 
 
 def _ensure_output_dirs() -> None:
-	os.makedirs("cache", exist_ok=True)
+	os.makedirs(CACHE_DIR, exist_ok=True)
 	os.makedirs(OUTPUT_DIR, exist_ok=True)
 
 
@@ -95,7 +101,7 @@ def _extract_scientific_groups(session: requests.Session) -> set[str]:
 			continue
 
 		name_key = _normalize_name_key(group_name)
-		if "grupe" in name_key or "laboratorija" in name_key:
+		if any(keyword in name_key for keyword in SCIENTIFIC_GROUP_KEYWORDS):
 			groups.add(group_name)
 
 	return groups
@@ -118,7 +124,7 @@ def _extract_employees(session: requests.Session) -> List[Employee]:
 		anchor = h3.find("a", href=True)
 		if current_group and isinstance(anchor, Tag):
 			href = anchor.get("href", "")
-			if "/struktura/darbuotojai/" not in href:
+			if EMPLOYEE_PROFILE_PATH_FRAGMENT not in href:
 				continue
 
 			employee_name = _normalize_space(anchor.get_text(" ", strip=True))
@@ -234,10 +240,10 @@ def collect_employees_and_matrix() -> Dict[str, Any]:
 
 	employees_payload = [asdict(employee) for employee in employees]
 
-	with open(EMPLOYEE_CACHE_FILE, "w", encoding="utf-8") as f:
+	with open(os.path.join(CACHE_DIR, EMPLOYEE_CACHE_FILE), "w", encoding="utf-8") as f:
 		json.dump(employees_payload, f, ensure_ascii=False, indent=2)
 
-	np.savez_compressed(MATRIX_CACHE_FILE, matrix=np.array(matrix))
+	np.savez_compressed(os.path.join(CACHE_DIR, MATRIX_CACHE_FILE), matrix=np.array(matrix))
 
 	return {
 		"employees": employees_payload,
