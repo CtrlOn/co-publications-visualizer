@@ -10,7 +10,7 @@ from sklearn.decomposition import PCA
 from sklearn.manifold import MDS
 from sklearn.preprocessing import StandardScaler
 
-from config import OUTPUT_DIR, MATRIX_CACHE_FILE, EMPLOYEE_CACHE_FILE
+from config import OUTPUT_DIR, MATRIX_CACHE_FILE, EMPLOYEE_CACHE_FILE, PCA_PLOT_FILE, SMACOF_PLOT_FILE
 
 
 def _ensure_output():
@@ -106,10 +106,10 @@ def main():
     pca_coords = embedding_pca(dissim)
     smacof_coords = embedding_smacof(dissim)
 
-    plot_embedding(names, groups, pca_coords, os.path.join(OUTPUT_DIR, "embedding_pca.png"))
-    plot_embedding(names, groups, smacof_coords, os.path.join(OUTPUT_DIR, "embedding_smacof.png"))
+    plot_embedding(names, groups, pca_coords, os.path.join(OUTPUT_DIR, PCA_PLOT_FILE))
+    plot_embedding(names, groups, smacof_coords, os.path.join(OUTPUT_DIR, SMACOF_PLOT_FILE))
 
-    print("Saved: output/embedding_pca.png, output/embedding_smacof.png")
+    print(f"Saved: {OUTPUT_DIR}/{PCA_PLOT_FILE}, {OUTPUT_DIR}/{SMACOF_PLOT_FILE}")
 
 
 if __name__ == "__main__":

@@ -11,7 +11,5 @@
 
 ## TODO's
 
-- vizualizacijoj Vardenis Pavardenis -> VP (Right alligned)
-- departament lookups csv?? (nebent cache'as uztektinai geras)
 - pabandyt faktorint kodo su pandas (trumpesnis kodas geriau atrodys)
 - daugiau komentint koda (kol nepamirsau ka kas daro)
