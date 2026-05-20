@@ -5,7 +5,7 @@ import time
 import unicodedata
 from dataclasses import dataclass, asdict
 from itertools import combinations
-from typing import Dict, List, Optional, Tuple
+from typing import Any, Dict, List, Tuple
 from urllib.parse import quote_plus, urljoin
 
 import numpy as np
@@ -183,7 +183,7 @@ def _parse_authors_and_pub_key(publication_text: str) -> Tuple[List[str], str]:
 	return author_keys, pub_key
 
 
-def collect_employees_and_matrix(max_employees: Optional[int] = None) -> Dict[str, object]:
+def collect_employees_and_matrix() -> Dict[str, Any]:
 	_ensure_output_dirs()
 
 	session = requests.Session()
@@ -194,8 +194,6 @@ def collect_employees_and_matrix(max_employees: Optional[int] = None) -> Dict[st
 	)
 
 	employees = _extract_employees(session)
-	if max_employees is not None:
-		employees = employees[:max_employees]
 
 	employee_keys: Dict[str, int] = {
 		_normalize_name_key(employee.name): idx for idx, employee in enumerate(employees)

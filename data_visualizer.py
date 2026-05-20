@@ -13,10 +13,6 @@ from sklearn.preprocessing import StandardScaler
 from config import OUTPUT_DIR, MATRIX_CACHE_FILE, EMPLOYEE_CACHE_FILE, PCA_PLOT_FILE, SMACOF_PLOT_FILE
 
 
-def _ensure_output():
-    os.makedirs(OUTPUT_DIR, exist_ok=True)
-
-
 def load_matrix() -> Tuple[List[str], List[str], np.ndarray]:
     if not os.path.exists(EMPLOYEE_CACHE_FILE) or not os.path.exists(MATRIX_CACHE_FILE):
         raise FileNotFoundError("Cache files not found. Run data_collector first.")
@@ -39,15 +35,15 @@ def counts_to_dissimilarity(matrix: np.ndarray) -> np.ndarray:
     return D
 
 
-def embedding_pca(dissim: np.ndarray, n_components: int = 2) -> np.ndarray:
+def embedding_pca(dissim: np.ndarray) -> np.ndarray:
     scaled = StandardScaler().fit_transform(dissim)
-    pca = PCA(n_components=n_components, svd_solver="full", random_state=0)
+    pca = PCA(n_components=2, svd_solver="full", random_state=0)
     return pca.fit_transform(scaled)
 
 
-def embedding_smacof(dissim: np.ndarray, n_components: int = 2, random_state: int = 0) -> np.ndarray:
+def embedding_smacof(dissim: np.ndarray, random_state: int = 0) -> np.ndarray:
     mds = MDS(
-        n_components=n_components,
+        n_components=2,
         metric_mds=True,
         metric="precomputed",
         init="classical_mds",
@@ -96,7 +92,8 @@ def plot_embedding(names: List[str], groups: List[str], coords: np.ndarray, out_
 
 
 def main():
-    _ensure_output()
+    
+    os.makedirs(OUTPUT_DIR, exist_ok=True)
     names, groups, mat = load_matrix()
     if mat.size == 0:
         raise SystemExit("Empty matrix")
