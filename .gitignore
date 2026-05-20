@@ -4,6 +4,7 @@
 *.zip
 *.log
 *.png
+.venv/
 .vscode/
 cache/
 __pycache__/
