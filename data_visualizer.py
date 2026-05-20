@@ -75,7 +75,7 @@ def plot_embedding(names: List[str], groups: List[str], coords: np.ndarray, out_
     ax.set_box_aspect(1)
 
     unique_groups = sorted(set(groups))
-    cmap = plt.get_cmap("tab20")
+    cmap = plt.get_cmap("tab10")
     color_map = {g: cmap(i % cmap.N) for i, g in enumerate(unique_groups)}
     colors = [color_map[g] for g in groups]
 
