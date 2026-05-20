@@ -197,13 +197,13 @@ def _parse_authors_and_pub_key(publication_text: str) -> Tuple[List[str], str]:
 
 def collect_employees_and_matrix() -> Dict[str, Any]:
 	_ensure_output_dirs()
-	print("Renkami darbuotojai ir publikacijos...", flush=True)
+	print("Ieskoma darbuotoju... (gali uztrukti)", flush=True)
 
 	session = requests.Session()
 	session.headers["User-Agent"] = USER_AGENT
 
 	employees = _extract_employees(session)
-	print(f"Rasta darbuotojų: {len(employees)}", flush=True)
+	print(f"Rasta darbuotoju: {len(employees)}", flush=True)
 
 	employee_keys: Dict[str, int] = {
 		_normalize_name_key(employee.name): idx for idx, employee in enumerate(employees)
@@ -214,7 +214,7 @@ def collect_employees_and_matrix() -> Dict[str, Any]:
 	seen_publications: set[str] = set()
 
 	for index, employee in enumerate(employees, start=1):
-		_print_status_line(f"  Apdorojamas darbuotojas {index}/{len(employees)}: {employee.name}")
+		_print_status_line(f"  Apdorojama informacija {index}/{len(employees)}: {employee.name}")
 
 		try:
 			publications = _extract_publication_entries(session, employee.elaba_url)
@@ -246,16 +246,13 @@ def collect_employees_and_matrix() -> Dict[str, Any]:
 
 	print()
 
-	print("Publikacijų matrica užpildyta.", flush=True)
-
 	employees_payload = [asdict(employee) for employee in employees]
-	print("Įrašomi cache failai...", flush=True)
+	print("Pildoma talpykla", flush=True)
 
 	with open(os.path.join(CACHE_DIR, EMPLOYEE_CACHE_FILE), "w", encoding="utf-8") as f:
 		json.dump(employees_payload, f, ensure_ascii=False, indent=2)
 
 	np.savez_compressed(os.path.join(CACHE_DIR, MATRIX_CACHE_FILE), matrix=np.array(matrix))
-	print("Surinkimas baigtas.", flush=True)
 
 	return {
 		"employees": employees_payload,

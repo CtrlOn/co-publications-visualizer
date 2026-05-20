@@ -19,7 +19,7 @@ def _print_status_line(message: str) -> None:
 
 
 def load_matrix() -> Tuple[List[str], List[str], np.ndarray]:
-    print("Kraunama cache matrica ir darbuotojų duomenys...", flush=True)
+    print("Kraunama matrica ir darbuotoju duomenys...", flush=True)
     employee_cache_file = os.path.join(CACHE_DIR, EMPLOYEE_CACHE_FILE)
     matrix_cache_file = os.path.join(CACHE_DIR, MATRIX_CACHE_FILE)
 
@@ -44,7 +44,7 @@ def counts_to_dissimilarity(matrix: np.ndarray) -> np.ndarray:
 
 
 def embedding_pca(dissim: np.ndarray) -> np.ndarray:
-    print("Skaičiuojamas PCA...", flush=True)
+    print("Skaiciuojamas PCA...", flush=True)
     scaled = StandardScaler().fit_transform(dissim)
     pca = PCA(n_components=2, svd_solver="full", random_state=0)
     return pca.fit_transform(scaled)
@@ -54,12 +54,11 @@ def embedding_smacof(dissim: np.ndarray, attempts: int = 1) -> np.ndarray:
     if attempts < 1:
         raise ValueError("attempts must be >= 1")
 
-    print(f"Skaičiuojamas SMACOF su {attempts} bandymų(-ais)...", flush=True)
+    print(f"Skaiciuojamas SMACOF...", flush=True)
     best_coords = None
     best_stress = float("inf")
 
     for seed in range(attempts):
-        _print_status_line(f"  SMACOF bandymas {seed + 1}/{attempts}")
         mds = MDS(
             n_components=2,
             metric_mds=True,
@@ -74,9 +73,9 @@ def embedding_smacof(dissim: np.ndarray, attempts: int = 1) -> np.ndarray:
         if mds.stress_ < best_stress:
             best_stress = mds.stress_
             best_coords = coords
+        _print_status_line(f"  bandymas {seed + 1}/{attempts}, best_stress: {best_stress:.4f}, stress: {mds.stress_:.4f}")
 
     print()
-    print(f"Geriausias SMACOF stress: {best_stress:.4f}", flush=True)
     return best_coords
 
 
@@ -93,7 +92,7 @@ def _initials(full_name: str) -> str:
 
 
 def plot_embedding(names: List[str], groups: List[str], coords: np.ndarray, out_path: str, matrix: np.ndarray = None, links: bool = False) -> None:
-    print(f"Bražomas grafikas: {os.path.basename(out_path)}", flush=True)
+    print(f"Braizomas grafikas: {os.path.basename(out_path)}", flush=True)
     fig, ax = plt.subplots(figsize=(10, 10))
     x, y = coords[:, 0], coords[:, 1]
 

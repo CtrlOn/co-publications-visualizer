@@ -48,7 +48,7 @@ def main() -> None:
 		print(f"Surinkta darbuotoju: {employee_count}")
 		print(f"Irasyti failai: {_cache_path(EMPLOYEE_CACHE_FILE)}, {_cache_path(MATRIX_CACHE_FILE)}")
 	else:
-		print("Talpykla jau egzistuoja, naudojama esama informacija. Norėdami išvalyti talpyklą, paleiskite su 'clean' argumentu.")
+		print("Talpykla jau egzistuoja, naudojama esama informacija. Noredami isvalyti talpykla, paleiskite su 'clean' argumentu.")
 
 	visualize(attempts=attempts, links=links)
 	print("Vizualizacijos sukurtos: output/DMSTI_employees-pca.png, output/DMSTI_employees-smacof.png")
