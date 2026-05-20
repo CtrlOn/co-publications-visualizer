@@ -1,5 +1,6 @@
 import json
 import os
+import shutil
 from typing import List, Tuple
 
 import matplotlib.pyplot as plt
@@ -12,7 +13,13 @@ from sklearn.preprocessing import StandardScaler
 from config import CACHE_DIR, OUTPUT_DIR, MATRIX_CACHE_FILE, EMPLOYEE_CACHE_FILE, PCA_PLOT_FILE, SMACOF_PLOT_FILE
 
 
+def _print_status_line(message: str) -> None:
+    width = shutil.get_terminal_size(fallback=(80, 20)).columns
+    print(f"\r{message.ljust(width)}", end="", flush=True)
+
+
 def load_matrix() -> Tuple[List[str], List[str], np.ndarray]:
+    print("Kraunama cache matrica ir darbuotojų duomenys...", flush=True)
     employee_cache_file = os.path.join(CACHE_DIR, EMPLOYEE_CACHE_FILE)
     matrix_cache_file = os.path.join(CACHE_DIR, MATRIX_CACHE_FILE)
 
@@ -37,6 +44,7 @@ def counts_to_dissimilarity(matrix: np.ndarray) -> np.ndarray:
 
 
 def embedding_pca(dissim: np.ndarray) -> np.ndarray:
+    print("Skaičiuojamas PCA...", flush=True)
     scaled = StandardScaler().fit_transform(dissim)
     pca = PCA(n_components=2, svd_solver="full", random_state=0)
     return pca.fit_transform(scaled)
@@ -46,10 +54,12 @@ def embedding_smacof(dissim: np.ndarray, attempts: int = 1) -> np.ndarray:
     if attempts < 1:
         raise ValueError("attempts must be >= 1")
 
+    print(f"Skaičiuojamas SMACOF su {attempts} bandymų(-ais)...", flush=True)
     best_coords = None
     best_stress = float("inf")
 
     for seed in range(attempts):
+        _print_status_line(f"  SMACOF bandymas {seed + 1}/{attempts}")
         mds = MDS(
             n_components=2,
             metric_mds=True,
@@ -65,6 +75,8 @@ def embedding_smacof(dissim: np.ndarray, attempts: int = 1) -> np.ndarray:
             best_stress = mds.stress_
             best_coords = coords
 
+    print()
+    print(f"Geriausias SMACOF stress: {best_stress:.4f}", flush=True)
     return best_coords
 
 
@@ -81,6 +93,7 @@ def _initials(full_name: str) -> str:
 
 
 def plot_embedding(names: List[str], groups: List[str], coords: np.ndarray, out_path: str, matrix: np.ndarray = None, links: bool = False) -> None:
+    print(f"Bražomas grafikas: {os.path.basename(out_path)}", flush=True)
     fig, ax = plt.subplots(figsize=(10, 10))
     x, y = coords[:, 0], coords[:, 1]
 
@@ -143,6 +156,8 @@ def main(attempts: int = 1, links: bool = False):
 
     plot_embedding(names, groups, pca_coords, os.path.join(OUTPUT_DIR, PCA_PLOT_FILE), matrix=mat, links=links)
     plot_embedding(names, groups, smacof_coords, os.path.join(OUTPUT_DIR, SMACOF_PLOT_FILE), matrix=mat, links=links)
+
+    print("Vizualizavimas baigtas.", flush=True)
 
 
 if __name__ == "__main__":
