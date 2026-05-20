@@ -4,7 +4,7 @@ from typing import List, Tuple
 
 import matplotlib.pyplot as plt
 import numpy as np
-from matplotlib.patches import Patch
+from matplotlib.lines import Line2D
 from sklearn.decomposition import PCA
 from sklearn.manifold import MDS
 from sklearn.preprocessing import StandardScaler
@@ -86,9 +86,12 @@ def plot_embedding(names: List[str], groups: List[str], coords: np.ndarray, out_
         label = _initials(name)
         ax.text(x[i], y[i], label, fontsize=7, ha="right", va="bottom") # dešinysis lygiavimas
 
-    # Legenda
-    patches = [Patch(color=color_map[g], label=g) for g in unique_groups]
-    ax.legend(handles=patches, title="Grupės", bbox_to_anchor=(1.02, 1), loc="upper left", fontsize=8, borderaxespad=0.0)
+    # Legendos taškeliai padirbti su nulinio ilgio linija, kad atrodytu kaip scatter'yje
+    handles = [
+        Line2D([0], [0], marker="o", linestyle="", markersize=7, markerfacecolor=color_map[g], markeredgecolor=color_map[g], label=g)
+        for g in unique_groups
+    ]
+    ax.legend(handles=handles, title="Grupės", bbox_to_anchor=(1.02, 1), loc="upper left", fontsize=8, borderaxespad=0.0)
 
     ax.set_title("DMSTI darbuotojai plokštumoje pagal bendrų publikacijų kiekį")
     fig.subplots_adjust(left=0.08, right=0.78, top=0.92, bottom=0.08)
