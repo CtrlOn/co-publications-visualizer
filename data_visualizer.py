@@ -23,8 +23,8 @@ def load_matrix() -> Tuple[List[str], List[str], np.ndarray]:
     with open(employee_cache_file, "r", encoding="utf-8") as f:
         employees = json.load(f)
 
-    data = np.load(matrix_cache_file)
-    matrix_array = data["matrix"]
+    with np.load(matrix_cache_file) as data:
+        matrix_array = data["matrix"]
 
     names = [e["name"] for e in employees]
     groups = [e.get("group", "Unknown") for e in employees]
@@ -65,6 +65,10 @@ def _initials(full_name: str) -> str:
         first = parts[0][0].upper()
         last = parts[-1][0].upper()
         return f"{last}{first}"
+    # Jei darbuotojas turi tik viena vardą, naudojama viena raidė
+    if parts:
+        return parts[0][0].upper()
+    return ""
 
 
 def plot_embedding(names: List[str], groups: List[str], coords: np.ndarray, out_path: str) -> None:
