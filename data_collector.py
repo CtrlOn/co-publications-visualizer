@@ -193,11 +193,7 @@ def collect_employees_and_matrix() -> Dict[str, Any]:
 	_ensure_output_dirs()
 
 	session = requests.Session()
-	session.headers.update(
-		{
-		    "User-Agent": USER_AGENT,
-	    }
-	)
+	session.headers["User-Agent"] = USER_AGENT
 
 	employees = _extract_employees(session)
 

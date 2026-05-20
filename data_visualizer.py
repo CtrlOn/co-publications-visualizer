@@ -1,6 +1,5 @@
 import json
 import os
-import unicodedata
 from typing import List, Tuple
 
 import matplotlib.pyplot as plt
@@ -32,8 +31,7 @@ def load_matrix() -> Tuple[List[str], List[str], np.ndarray]:
 
 
 def counts_to_dissimilarity(matrix: np.ndarray) -> np.ndarray:
-    with np.errstate(divide="ignore"):
-        D = 1.0 / (matrix + 1.0)
+    D = 1.0 / (matrix + 1.0)
     np.fill_diagonal(D, 0.0)
     return D
 
@@ -44,7 +42,7 @@ def embedding_pca(dissim: np.ndarray) -> np.ndarray:
     return pca.fit_transform(scaled)
 
 
-def embedding_smacof(dissim: np.ndarray, random_state: int = 0) -> np.ndarray:
+def embedding_smacof(dissim: np.ndarray) -> np.ndarray:
     mds = MDS(
         n_components=2,
         metric_mds=True,
@@ -53,7 +51,7 @@ def embedding_smacof(dissim: np.ndarray, random_state: int = 0) -> np.ndarray:
         n_init=1,
         max_iter=3000,
         eps=1e-9,
-        random_state=random_state,
+        random_state=0,
     )
     coords = mds.fit_transform(dissim)
     return coords
