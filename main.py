@@ -25,6 +25,7 @@ def main() -> None:
 	args = [arg.lower() for arg in sys.argv[1:]]
 	clean_requested = "clean" in args
 	attempts = 1
+	links = False
 
 	for arg in args:
 		if arg.startswith("attempts="):
@@ -32,6 +33,8 @@ def main() -> None:
 				attempts = int(arg.split("=", 1)[1])
 			except ValueError as exc:
 				raise SystemExit("Neteisingas attempts formatas. Naudokite attempts=<sveikas_skaicius>.") from exc
+		if arg == "links" or (arg.startswith("links=") and arg.split("=", 1)[1] in ("1", "true", "yes")):
+			links = True
 
 	if attempts < 1:
 		raise SystemExit("attempts turi buti >= 1")
@@ -47,7 +50,7 @@ def main() -> None:
 	else:
 		print("Talpykla jau egzistuoja, naudojama esama informacija. Norėdami išvalyti talpyklą, paleiskite su 'clean' argumentu.")
 
-	visualize(attempts=attempts)
+	visualize(attempts=attempts, links=links)
 	print("Vizualizacijos sukurtos: output/DMSTI_employees-pca.png, output/DMSTI_employees-smacof.png")
 
 

@@ -80,7 +80,7 @@ def _initials(full_name: str) -> str:
     return ""
 
 
-def plot_embedding(names: List[str], groups: List[str], coords: np.ndarray, out_path: str) -> None:
+def plot_embedding(names: List[str], groups: List[str], coords: np.ndarray, out_path: str, matrix: np.ndarray = None, links: bool = False) -> None:
     fig, ax = plt.subplots(figsize=(10, 10))
     x, y = coords[:, 0], coords[:, 1]
 
@@ -91,11 +91,30 @@ def plot_embedding(names: List[str], groups: List[str], coords: np.ndarray, out_
     color_map = {g: cmap(i % cmap.N) for i, g in enumerate(unique_groups)}
     colors = [color_map[g] for g in groups]
 
-    ax.scatter(x, y, s=40, alpha=0.9, c=colors)
+    # Jei duotas "links" argumentas - nubraizome ryšius tarp taškų pagal bendrų publikacijų skaičių.
+    if links and matrix is not None:
+        try:
+            max_count = float(matrix.max())
+        except Exception:
+            max_count = 0.0
+
+        if max_count > 0:
+            for i in range(len(names)):
+                for j in range(i + 1, len(names)):
+                    cnt = matrix[i, j]
+                    if cnt <= 0:
+                        continue
+                    norm = float(cnt) / max_count
+                    # Linijos storis ir skaidrumas priklauso nuo bendrų darbų kiekio
+                    lw = 0.3 + 1.7 * norm
+                    alpha = 0.15 + 0.8 * norm
+                    ax.plot([x[i], x[j]], [y[i], y[j]], color="gray", linewidth=lw, alpha=alpha, zorder=1)
+
+    ax.scatter(x, y, s=40, alpha=0.95, c=colors, zorder=2)
 
     for i, name in enumerate(names):
         label = _initials(name)
-        ax.text(x[i], y[i], label, fontsize=7, ha="right", va="bottom") # dešinysis lygiavimas
+        ax.text(x[i], y[i], label, fontsize=7, ha="right", va="bottom", zorder=3) # dešinysis lygiavimas
 
     # Legendos taškeliai padirbti su nulinio ilgio linija, kad atrodytu kaip scatter'yje
     handles = [
@@ -110,11 +129,11 @@ def plot_embedding(names: List[str], groups: List[str], coords: np.ndarray, out_
     plt.close(fig)
 
 
-def main(attempts: int = 1):
+def main(attempts: int = 1, links: bool = False):
 
     os.makedirs(OUTPUT_DIR, exist_ok=True)
     names, groups, mat = load_matrix()
-    if mat.size == 0:
+    if mat.size == 0: 
         raise SystemExit("Empty matrix")
 
     dissim = counts_to_dissimilarity(mat)
@@ -122,8 +141,8 @@ def main(attempts: int = 1):
     pca_coords = embedding_pca(dissim)
     smacof_coords = embedding_smacof(dissim, attempts=attempts)
 
-    plot_embedding(names, groups, pca_coords, os.path.join(OUTPUT_DIR, PCA_PLOT_FILE))
-    plot_embedding(names, groups, smacof_coords, os.path.join(OUTPUT_DIR, SMACOF_PLOT_FILE))
+    plot_embedding(names, groups, pca_coords, os.path.join(OUTPUT_DIR, PCA_PLOT_FILE), matrix=mat, links=links)
+    plot_embedding(names, groups, smacof_coords, os.path.join(OUTPUT_DIR, SMACOF_PLOT_FILE), matrix=mat, links=links)
 
 
 if __name__ == "__main__":
