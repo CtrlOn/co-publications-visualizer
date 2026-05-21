@@ -45,8 +45,14 @@ Papildoma konfigūracija
 Intuicija
 ---------
 Iš bendrų publikacijų skaičiaus yra sudaroma matrica $M$, kur $M[i, j]$ yra bendrų publikacijų skaičius tarp darbuotojų $i$ ir $j$.  
-Šis duomenų tipas yra gana "kontrastingas" t.y. darbuotojai dažniausiai neturi bendrų publikacijų, arba jei turi, tai dažnai daug, todėl kad plokštuma atrodytų "gražiau", šį skaičių sumažinam eksponentiškai. Komponentų transformacijos formulė:
+Šis duomenų tipas yra gana "kontrastingas" t.y. darbuotojai dažniausiai neturi bendrų publikacijų, arba jei turi, tai dažnai daug, todėl kad plokštuma atrodytų "gražiau", šį skaičių sumažinam eksponentiškai. Komponentų transformavimo formulė:
+
+<div align="center">
+  
 $$D[i, j] = \frac{1}{\sqrt[3]{M[i, j]} + 1}$$
+
+</div>
+
 Taip gauname "dissimilarity" matricą $D$, kur mažesnis skaičius reiškia didesnį panašumą.  
 Šaknies laipsnis $3$ parinktas rankiniu būdu, nes atrodo "gražiausiai" (kitais atvejais taškeliai overlap'ina ir t.t.)
 
