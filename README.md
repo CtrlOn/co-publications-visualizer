@@ -40,3 +40,22 @@ Papildoma konfigūracija
 -----------------
 `config.py` faile galima keisti išvesties failų pavadinimus ir duomenų rinkimo parametrus.
 - Norint greitesnio parsisiuntimo sumažinkite `REQUEST_DELAY`, norint per daug neapkrauti serverių — padidinkite.
+
+
+Intuicija
+---------
+Iš bendrų publikacijų skaičiaus yra sudaroma matrica $M$, kur $M[i, j]$ yra bendrų publikacijų skaičius tarp darbuotojų $i$ ir $j$.  
+Šis duomenų tipas yra gana "kontrastingas" t.y. darbuotojai dažniausiai neturi bendrų publikacijų, arba jei turi, tai dažnai daug, todėl kad plokštuma atrodytų "gražiau", šį skaičių sumažinam eksponentiškai. Komponentų transformacijos formulė:
+$$D[i, j] = \frac{1}{\sqrt[3]{M[i, j]} + 1}$$
+Taip gauname "dissimilarity" matricą $D$, kur mažesnis skaičius reiškia didesnį panašumą.  
+Šaknies laipsnis $3$ parinktas rankiniu būdu, nes atrodo "gražiausiai" (kitais atvejais taškeliai overlap'ina ir t.t.)
+
+
+Failų struktūra
+-----------------
+- `main.py` — pagrindinis failas, suklijuojantis visus komponentus
+- `data_collector.py` — atsakingas už duomenų rinkimą iš tinklapių
+- `data_visualizer.py` — atsakingas už duomenų vizualizavimą
+- `config.py` — konfigūracijos failas, žr. "Papildoma konfigūracija"
+- `output/` — išvesties failai, žr. "Išvestis"
+- `cache/` — talpyklos failai, saugomi laikinai, kad nereikėtų kartoti duomenų rinkimo proceso kiekvieną kartą
