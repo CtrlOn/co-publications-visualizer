@@ -97,6 +97,9 @@ def plot_embedding(names: List[str], groups: List[str], coords: np.ndarray, out_
     x, y = coords[:, 0], coords[:, 1]
 
     ax.set_box_aspect(1)
+    # Kai yra "links" grid'o nededam, nes bus per daug mišrainės.
+    if not links:
+        ax.grid(True, linestyle="--", linewidth=0.5, alpha=0.25)
 
     unique_groups = sorted(set(groups))
     cmap = plt.get_cmap("tab10")
@@ -126,7 +129,7 @@ def plot_embedding(names: List[str], groups: List[str], coords: np.ndarray, out_
 
     for i, name in enumerate(names):
         label = _initials(name)
-        ax.text(x[i], y[i], label, fontsize=7, ha="right", va="bottom", zorder=3) # dešinysis lygiavimas
+        ax.text(x[i], y[i], label, fontsize=6.5, ha="right", va="bottom", zorder=3) # dešinysis lygiavimas
 
     # Legendos taškeliai padirbti su nulinio ilgio linija, kad atrodytu kaip scatter'yje
     handles = [
