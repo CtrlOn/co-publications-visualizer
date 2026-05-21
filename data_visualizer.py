@@ -38,7 +38,12 @@ def load_matrix() -> Tuple[List[str], List[str], np.ndarray]:
 
 
 def counts_to_dissimilarity(matrix: np.ndarray) -> np.ndarray:
-    D = 1.0 / (matrix + 1.0)
+    ## SVARBI DALIS:
+    # Kadangi turimi duomenys yra "kontrastingi" t.y. darbuotojai arba visai neturi ryšių, arba jei turi, tai dažnai daug
+    # Dėl to bendrų publikacijų kiekį transformuojame exponentiškai.
+    # Naudojant sqrt kai kurie taškeliai overlap'ina, o cbrt (cube root) atrodo geriau
+    # Ateityje pridėsiu paleidimo argumentą, su formulių šablonais, jei programa būtų naudojama kitiems duomenims
+    D = 1.0 / (np.cbrt(matrix) + 1.0)
     np.fill_diagonal(D, 0.0)
     return D
 
