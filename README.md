@@ -65,3 +65,4 @@ Failų struktūra
 - `config.py` — konfigūracijos failas, žr. "Papildoma konfigūracija"
 - `output/` — išvesties failai, žr. "Išvestis"
 - `cache/` — talpyklos failai, saugomi laikinai, kad nereikėtų kartoti duomenų rinkimo proceso kiekvieną kartą
+- `confirm_employees.py` — atskiras įrankis, nesusietas su main.py, greitesnė web-scraper'io alternatyva skirta testavimui

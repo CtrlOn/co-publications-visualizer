@@ -1,20 +1,20 @@
 import json
 import os
 import re
+import shutil
 import time
 import unicodedata
-import shutil
-from dataclasses import dataclass, asdict
+from dataclasses import asdict, dataclass
 from itertools import combinations
 from typing import Any, Dict, List, Tuple
 from urllib.parse import quote_plus, urljoin
 
 import numpy as np
 import requests
-from bs4 import BeautifulSoup, Tag
+from bs4 import BeautifulSoup
 
 from config import (
-    CACHE_DIR,
+	CACHE_DIR,
 	EMPLOYEE_CACHE_FILE,
 	MATRIX_CACHE_FILE,
 	OUTPUT_DIR,
@@ -23,24 +23,23 @@ from config import (
 	USER_AGENT,
 )
 
-
-# Scraperio filtrai
 MII_BASE_URL = "https://www.mii.lt"
-DEPARTMENTS_URL = f"{MII_BASE_URL}/struktura/moksliniai-padaliniai"
-STAFF_BY_DEPARTMENT_URL = f"{MII_BASE_URL}/struktura/darbuotojai/pagal-akademinius-padalinius"
-EMPLOYEE_PROFILE_PATH_FRAGMENT = "/struktura/darbuotojai/"
-
+STAFF_URL = f"{MII_BASE_URL}/struktura/darbuotojai/"
 ELABA_BASE_URL = "https://elaba.mb.vu.lt/dmsti/"
 
-SCIENTIFIC_GROUP_KEYWORDS = ("grupe", "laboratorija")
+PROFILE_GROUP_PATTERN = re.compile(
+	r"Padalinys\s*:?(?:\s+)?(.+?(?:grupė|laboratorija))",
+	re.IGNORECASE,
+)
 
 
 @dataclass
 class Employee:
-	name: str
+	full_name: str
 	group: str
 	profile_url: str
-	elaba_url: str
+	elaba_url: str = ""
+	author_aliases: Tuple[str, ...] = ()
 
 
 def _normalize_space(text: str) -> str:
@@ -70,90 +69,75 @@ def _request_soup(session: requests.Session, url: str) -> BeautifulSoup:
 	return BeautifulSoup(response.text, "html.parser")
 
 
-def _build_default_elaba_url(employee_name: str) -> str:
-	names = employee_name.split()
-	# Parametras 'aut' pateikiamas forma "Vardas Pavarde"
-	if len(names) >= 2:
-		author_q = f"{' '.join(names[1:])} {names[0]}"
-	else:
-		author_q = employee_name
-	return f"{ELABA_BASE_URL}?aut={quote_plus(author_q)}"
+def _collect_profile_urls(session: requests.Session) -> List[Tuple[str, str]]:
+	soup = _request_soup(session, STAFF_URL)
+	hrefs: List[Tuple[str, str]] = []
+	seen: set[str] = set()
+
+	for table in soup.find_all("table"):
+		for anchor in table.find_all("a", href=True):
+			href = anchor.get("href", "")
+			if "/struktura/darbuotojai/" not in href:
+				continue
+			if href == "/struktura/darbuotojai/":
+				continue
+
+			full_url = urljoin(MII_BASE_URL, href)
+			if full_url in seen:
+				continue
+
+			name = _normalize_space(anchor.get_text(" ", strip=True))
+			if not name:
+				continue
+
+			seen.add(full_url)
+			hrefs.append((name, full_url))
+
+	return hrefs
 
 
-def _extract_elaba_url(session: requests.Session, employee_name: str, profile_url: str) -> str:
+def _extract_profile_group(session: requests.Session, profile_url: str) -> str:
 	try:
 		soup = _request_soup(session, profile_url)
-		for anchor in soup.find_all("a", href=True):
-			href = anchor.get("href", "")
-			if href.startswith(ELABA_BASE_URL):
-				return href
-		return _build_default_elaba_url(employee_name)
+		text = _normalize_space(soup.get_text(" ", strip=True))
+		match = PROFILE_GROUP_PATTERN.search(text)
+		if not match:
+			return ""
+		return _normalize_space(match.group(1))
 	except requests.RequestException:
-		return _build_default_elaba_url(employee_name)
+		return ""
 
 
-def _extract_scientific_groups(session: requests.Session) -> set[str]:
-	soup = _request_soup(session, DEPARTMENTS_URL)
-	groups: set[str] = set()
+def _extract_profile_author_alias(session: requests.Session, profile_url: str) -> str:
+	try:
+		soup = _request_soup(session, profile_url)
+		meta = soup.find("meta", attrs={"name": "author"})
+		if meta and meta.get("content"):
+			content = _normalize_space(meta.get("content", ""))
+			parts = content.split()
+			if len(parts) >= 2:
+				return _normalize_space(f"{' '.join(parts[1:])} {parts[0]}")
+			return content
 
-	# Pagrindinėje lentelėje pirmame stulpelyje yra grupių pavadinimai.
-	for row in soup.find_all("tr"):
-		cells = row.find_all("td")
-		if not cells:
-			continue
+		title_tag = soup.find("title")
+		if title_tag:
+			title_text = _normalize_space(title_tag.get_text(" ", strip=True))
+			if " - " in title_text:
+				title_text = title_text.split(" - ", 1)[0].strip()
+			return title_text
+	except requests.RequestException:
+		return ""
 
-		group_name = _normalize_space(cells[0].get_text(" ", strip=True))
-		if not group_name:
-			continue
-
-		name_key = _normalize_name_key(group_name)
-		if any(keyword in name_key for keyword in SCIENTIFIC_GROUP_KEYWORDS):
-			groups.add(group_name)
-
-	return groups
+	return ""
 
 
-def _extract_employees(session: requests.Session) -> List[Employee]:
-	soup = _request_soup(session, STAFF_BY_DEPARTMENT_URL)
-	target_groups = _extract_scientific_groups(session)
-
-	employees: List[Employee] = []
-	seen_names: set[str] = set()
-	current_group: str = ""
-
-	for h3 in soup.find_all("h3"):
-		heading_text = _normalize_space(h3.get_text(" ", strip=True))
-		if heading_text in target_groups:
-			current_group = heading_text
-			continue
-
-		anchor = h3.find("a", href=True)
-		if current_group and isinstance(anchor, Tag):
-			href = anchor.get("href", "")
-			if EMPLOYEE_PROFILE_PATH_FRAGMENT not in href:
-				continue
-
-			employee_name = _normalize_space(anchor.get_text(" ", strip=True))
-			if not employee_name or employee_name in seen_names:
-				continue
-
-			seen_names.add(employee_name)
-			profile_url = urljoin(MII_BASE_URL, href)
-			employees.append(
-				Employee(
-					name=employee_name,
-					group=current_group,
-					profile_url=profile_url,
-					elaba_url="",
-				)
-			)
-
-	# Pereiname pro darbuotojų URL'us su pagarbiu delsimu.
-	for employee in employees:
-		employee.elaba_url = _extract_elaba_url(session, employee.name, employee.profile_url)
-		time.sleep(REQUEST_DELAY)
-
-	return sorted(employees, key=lambda w: (_normalize_name_key(w.group), _normalize_name_key(w.name)))
+def _build_elaba_url(full_name: str) -> str:
+	parts = full_name.split()
+	if len(parts) >= 2:
+		author_q = f"{' '.join(parts[1:])} {parts[0]}"
+	else:
+		author_q = full_name
+	return f"{ELABA_BASE_URL}?aut={quote_plus(author_q)}"
 
 
 def _extract_publication_entries(session: requests.Session, elaba_url: str) -> List[str]:
@@ -176,23 +160,113 @@ def _extract_publication_entries(session: requests.Session, elaba_url: str) -> L
 	return entries
 
 
-def _parse_authors_and_pub_key(publication_text: str) -> Tuple[List[str], str]:
+def _parse_authors(publication_text: str) -> List[str]:
 	left = publication_text.split("//", 1)[0].strip()
-	parts = [p.strip() for p in left.split(";") if p.strip()]
-
+	left = left.split(".", 1)[0].strip()
+	parts = [part.strip() for part in left.split(";") if part.strip()]
 	author_keys: List[str] = []
+
 	for part in parts:
 		part = re.sub(r"\([^)]*\)", "", part).strip()
 		if "," in part:
-			surname, names = [x.strip() for x in part.split(",", 1)]
+			surname, names = [piece.strip() for piece in part.split(",", 1)]
 			normalized = f"{surname} {names}".strip()
 		else:
 			normalized = part
 		author_keys.append(_normalize_name_key(normalized))
 
-	# Priskiriame publikacijai unikalų raktą
-	pub_key = _normalize_name_key(publication_text)
-	return author_keys, pub_key
+	return author_keys
+
+
+def _build_publication_status(session: requests.Session, employee: Employee, name_to_index: Dict[str, int]) -> Tuple[bool, int]:
+	try:
+		publications = _extract_publication_entries(session, employee.elaba_url)
+	except requests.RequestException:
+		publications = []
+
+	seen_other_staff: set[str] = set()
+	self_keys = {
+		_normalize_name_key(employee.full_name),
+		*{_normalize_name_key(alias) for alias in employee.author_aliases if alias},
+	}
+
+	for publication in publications:
+		author_keys = set(_parse_authors(publication))
+		if not self_keys.intersection(author_keys):
+			continue
+
+		for key in author_keys:
+			if key in self_keys or key not in name_to_index:
+				continue
+			seen_other_staff.add(key)
+
+	return True, len(seen_other_staff)
+
+
+def _publication_key(publication_text: str) -> str:
+	return _normalize_name_key(publication_text)
+
+
+def _build_coauthorship_matrix(session: requests.Session, employees: List[Employee]) -> np.ndarray:
+	name_to_index: Dict[str, int] = {
+		_normalize_name_key(employee.full_name): index for index, employee in enumerate(employees)
+	}
+	for index, employee in enumerate(employees):
+		for alias in employee.author_aliases:
+			alias_key = _normalize_name_key(alias)
+			name_to_index.setdefault(alias_key, index)
+
+	matrix = np.zeros((len(employees), len(employees)), dtype=int)
+	seen_publications: set[str] = set()
+
+	for employee in employees:
+		employee.elaba_url = _build_elaba_url(employee.full_name)
+
+	for index, employee in enumerate(employees, start=1):
+		_, encounter_count = _build_publication_status(session, employee, name_to_index)
+		_print_status_line(f"  ELABA {index}/{len(employees)}: {employee.full_name} | {employee.elaba_url} ({encounter_count} rasta koautorių)")
+		try:
+			publications = _extract_publication_entries(session, employee.elaba_url)
+		except requests.RequestException:
+			publications = []
+
+		for publication in publications:
+			pub_key = _publication_key(publication)
+			if not pub_key or pub_key in seen_publications:
+				continue
+			seen_publications.add(pub_key)
+
+			author_keys = _parse_authors(publication)
+			present_indices = sorted(
+				{
+					name_to_index[key]
+					for key in author_keys
+					if key in name_to_index
+					}
+			)
+
+			if len(present_indices) < 2:
+				continue
+
+			for left_index, right_index in combinations(present_indices, 2):
+				matrix[left_index, right_index] += 1
+				matrix[right_index, left_index] += 1
+
+		time.sleep(REQUEST_DELAY)
+
+	print()
+	return matrix
+
+
+def _prune_zero_rows_and_columns(matrix: np.ndarray) -> np.ndarray:
+	if matrix.size == 0:
+		return matrix
+
+	keep_indices = np.flatnonzero(matrix.sum(axis=1) > 0)
+	if len(keep_indices) == len(matrix):
+		return matrix
+
+	return matrix[np.ix_(keep_indices, keep_indices)]
 
 
 def collect_employees_and_matrix() -> Dict[str, Any]:
@@ -202,59 +276,49 @@ def collect_employees_and_matrix() -> Dict[str, Any]:
 	session = requests.Session()
 	session.headers["User-Agent"] = USER_AGENT
 
-	employees = _extract_employees(session)
-	print(f"Rasta darbuotoju: {len(employees)}", flush=True)
+	hrefs = _collect_profile_urls(session)
+	print(f"Rasta darbuotoju: {len(hrefs)}", flush=True)
 
-	employee_keys: Dict[str, int] = {
-		_normalize_name_key(employee.name): idx for idx, employee in enumerate(employees)
-	}
+	employees: List[Employee] = []
+	for full_name, profile_url in hrefs:
+		group_name = _extract_profile_group(session, profile_url)
+		if not group_name:
+			continue
 
-	size = len(employees)
-	matrix = [[0 for _ in range(size)] for _ in range(size)]
-	seen_publications: set[str] = set()
+		author_alias = _extract_profile_author_alias(session, profile_url)
+		aliases = (author_alias,) if author_alias else ()
+		employees.append(Employee(full_name=full_name, group=group_name, profile_url=profile_url, author_aliases=aliases))
 
-	for index, employee in enumerate(employees, start=1):
-		_print_status_line(f"  Apdorojama informacija {index}/{len(employees)}: {employee.name}")
+	print(f"Rasta darbuotoju su padaliniais: {len(employees)}", flush=True)
+	matrix = _build_coauthorship_matrix(session, employees)
+	keep_indices = np.flatnonzero(matrix.sum(axis=1) > 0) if matrix.size else np.array([], dtype=int)
+	if len(keep_indices) != len(employees):
+		keep_set = {int(index) for index in keep_indices}
+		employees = [employee for index, employee in enumerate(employees) if index in keep_set]
+		matrix = matrix[np.ix_(keep_indices, keep_indices)] if matrix.size else matrix
+	else:
+		matrix = _prune_zero_rows_and_columns(matrix)
 
-		try:
-			publications = _extract_publication_entries(session, employee.elaba_url)
-		except requests.RequestException:
-			publications = []
-
-		for publication in publications:
-			author_keys, pub_key = _parse_authors_and_pub_key(publication)
-			if not pub_key or pub_key in seen_publications:
-				continue
-			seen_publications.add(pub_key)
-
-			present_indices = sorted(
-				{
-					employee_keys[key]
-					for key in author_keys
-					if key in employee_keys
-				}
-			)
-
-			if len(present_indices) < 2:
-				continue
-
-			for i, j in combinations(present_indices, 2):
-				matrix[i][j] += 1
-				matrix[j][i] += 1
-
-		time.sleep(REQUEST_DELAY)
-
-	print()
-
-	employees_payload = [asdict(employee) for employee in employees]
-	print("Pildoma talpykla", flush=True)
-
+	employees_payload = []
+	for employee in employees:
+		payload = asdict(employee)
+		payload["name"] = employee.full_name
+		employees_payload.append(payload)
 	with open(os.path.join(CACHE_DIR, EMPLOYEE_CACHE_FILE), "w", encoding="utf-8") as f:
 		json.dump(employees_payload, f, ensure_ascii=False, indent=2)
 
-	np.savez_compressed(os.path.join(CACHE_DIR, MATRIX_CACHE_FILE), matrix=np.array(matrix))
+	np.savez_compressed(os.path.join(CACHE_DIR, MATRIX_CACHE_FILE), matrix=matrix)
+	print("Pildoma talpykla", flush=True)
 
 	return {
 		"employees": employees_payload,
 		"matrix": matrix,
 	}
+
+
+def main() -> None:
+	collect_employees_and_matrix()
+
+
+if __name__ == "__main__":
+	main()
