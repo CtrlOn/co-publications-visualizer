@@ -61,6 +61,7 @@ def embedding_smacof(dissim: np.ndarray, attempts: int = 1, init_coords: np.ndar
 
     print(f"Skaiciuojamas SMACOF...", flush=True)
 
+    # Jei pass'intas argumentas "attempts=pca", grafas deterministiskas, uztenka vieno bandymo
     if init_coords is not None:
         coords, _stress = smacof(
             dissimilarities=dissim,
@@ -76,6 +77,7 @@ def embedding_smacof(dissim: np.ndarray, attempts: int = 1, init_coords: np.ndar
         )
         return coords
 
+    # Jei pass'intas argumentas "attempts=<sveikas_skaicius>", tai atliekam skaičiavimus tiek kartų ir parenkam geriausia"
     best_coords = None
     best_stress = float("inf")
 

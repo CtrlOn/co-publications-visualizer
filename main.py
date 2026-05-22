@@ -22,8 +22,7 @@ def _clear_cache() -> None:
 
 
 def _parse_args(argv: list[str]) -> tuple[int | str, bool]:
-	allowed_args = {"clean", "links"}
-	attempts: int | str = 1
+	attempts: int | str = "pca"
 	links = False
 
 	for arg in argv:
