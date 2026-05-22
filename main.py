@@ -21,29 +21,50 @@ def _clear_cache() -> None:
 			os.remove(cache_path)
 
 
+def _parse_args(argv: list[str]) -> tuple[int | str, bool]:
+	allowed_args = {"clean", "links"}
+	attempts: int | str = 1
+	links = False
+
+	for arg in argv:
+		if arg == "clean":
+			continue
+
+		if arg == "links":
+			links = True
+			continue
+
+		if arg.startswith("links="):
+			value = arg.split("=", 1)[1]
+			if value in ("1", "true", "yes"):
+				links = True
+				continue
+			raise SystemExit("Neteisingas links formatas. Naudokite links, links=1, links=true arba links=yes.")
+
+		if arg.startswith("attempts="):
+			value = arg.split("=", 1)[1]
+			if value == "pca":
+				attempts = "pca"
+				continue
+			try:
+				attempts_int = int(value)
+			except ValueError as exc:
+				raise SystemExit("Neteisingas attempts formatas. Naudokite attempts=<sveikas_skaicius> arba attempts=pca.") from exc
+
+			if attempts_int < 1:
+				raise SystemExit("attempts turi buti >= 1")
+			attempts = attempts_int
+			continue
+
+		raise SystemExit(f"Nezinomas argumentas: {arg}")
+
+	return attempts, links
+
+
 def main() -> None:
 	args = [arg.lower() for arg in sys.argv[1:]]
 	clean_requested = "clean" in args
-	attempts = 1
-	attempts_raw = 1
-	links = False
-
-	for arg in args:
-		if arg.startswith("attempts="):
-			attempts_value = arg.split("=", 1)[1]
-			if attempts_value == "pca":
-				attempts_raw = "pca"
-				continue
-			try:
-				attempts = int(attempts_value)
-				attempts_raw = attempts
-			except ValueError as exc:
-				raise SystemExit("Neteisingas attempts formatas. Naudokite attempts=<sveikas_skaicius> arba attempts=pca.") from exc
-		if arg == "links" or (arg.startswith("links=") and arg.split("=", 1)[1] in ("1", "true", "yes")):
-			links = True
-
-	if attempts < 1:
-		raise SystemExit("attempts turi buti >= 1")
+	attempts_raw, links = _parse_args(args)
 
 	if clean_requested:
 		_clear_cache()
