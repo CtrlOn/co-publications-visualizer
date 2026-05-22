@@ -21,9 +21,10 @@ def _clear_cache() -> None:
 			os.remove(cache_path)
 
 
-def _parse_args(argv: list[str]) -> tuple[int | str, bool]:
+def _parse_args(argv: list[str]) -> tuple[int | str, bool, bool]:
 	attempts: int | str = "pca"
 	links = False
+	render_3d = False
 
 	for arg in argv:
 		if arg == "clean":
@@ -31,6 +32,10 @@ def _parse_args(argv: list[str]) -> tuple[int | str, bool]:
 
 		if arg == "links":
 			links = True
+			continue
+
+		if arg == "3d":
+			render_3d = True
 			continue
 
 		if arg.startswith("links="):
@@ -57,13 +62,13 @@ def _parse_args(argv: list[str]) -> tuple[int | str, bool]:
 
 		raise SystemExit(f"Nezinomas argumentas: {arg}")
 
-	return attempts, links
+	return attempts, links, render_3d
 
 
 def main() -> None:
 	args = [arg.lower() for arg in sys.argv[1:]]
 	clean_requested = "clean" in args
-	attempts_raw, links = _parse_args(args)
+	attempts_raw, links, render_3d = _parse_args(args)
 
 	if clean_requested:
 		_clear_cache()
@@ -76,7 +81,7 @@ def main() -> None:
 	else:
 		print("Talpykla jau egzistuoja, naudojama esama informacija. Noredami isvalyti talpykla, paleiskite su 'clean' argumentu.")
 
-	visualize(attempts=attempts_raw, links=links)
+	visualize(attempts=attempts_raw, links=links, render_3d=render_3d)
 	print("Vizualizacijos sukurtos: output/DMSTI_employees-pca.png, output/DMSTI_employees-smacof.png")
 
 

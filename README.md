@@ -19,13 +19,14 @@ python main.py
 
 Opcijos:
 - `clean` — ištrinti talpykla ir surinkti duomenis iš naujo procese
-- `attempts=N` — kiek kartų bandyti SMACOF įterpimą
+- `attempts=N` — kiek kartų bandyti SMACOF įterpimą N = skaičius arba "pca" (PCA pradinė padėtis)
   - Kuo didesnis N tuo ilgesnis runtime, bet tikslesnis rezultatas
 - `links` — tarp darbuotojų bus taip pat nubrėžtos linijos
+- `3d` — atvaizdavimas bus trijų dimensijų
 
-Paleidimo su argumentais pvz.:
+Paleidimo su visai argumentais pvz.:
 ```
-python main.py clean attempts=20 links
+python main.py clean attempts=20 links 3d
 ```
 
 
@@ -34,6 +35,9 @@ Išvestis
 Išvesties kataloge `output` bus sukurti du paveikslėliai:
 - `DMSTI_employees-pca.png` — darbuotojų atvaizdavimas naudojant PCA metodą
 - `DMSTI_employees-smacof.png` — darbuotojų atvaizdavimas naudojant SMACOF metodą
+Jei naudojamas `3d` argumentas, sukurti failai bus du puslapiai su interaktyviais 3D grafais:
+- `DMSTI_employees-pca-3d.html` - PCA metodas
+- `DMSTI_employees-smacof-3d.html` - SMACOF metodas
 
 
 Papildoma konfigūracija
@@ -66,3 +70,8 @@ Failų struktūra
 - `output/` — išvesties failai, žr. "Išvestis"
 - `cache/` — talpyklos failai, saugomi laikinai, kad nereikėtų kartoti duomenų rinkimo proceso kiekvieną kartą
 - `confirm_employees.py` — atskiras įrankis, nesusietas su main.py, greitesnė web-scraper'io alternatyva skirta testavimui
+
+
+Pavyzdžiai
+---------
+TODO: pavyzdžių aprašymas

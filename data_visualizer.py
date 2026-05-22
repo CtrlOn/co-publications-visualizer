@@ -9,6 +9,7 @@ from matplotlib.lines import Line2D
 from sklearn.decomposition import PCA
 from sklearn.manifold import smacof
 from sklearn.preprocessing import StandardScaler
+import plotly.graph_objects as go
 
 from config import CACHE_DIR, OUTPUT_DIR, MATRIX_CACHE_FILE, EMPLOYEE_CACHE_FILE, PCA_PLOT_FILE, SMACOF_PLOT_FILE
 
@@ -48,14 +49,14 @@ def counts_to_dissimilarity(matrix: np.ndarray) -> np.ndarray:
     return D
 
 
-def embedding_pca(dissim: np.ndarray) -> np.ndarray:
+def embedding_pca(dissim: np.ndarray, n_components: int = 2) -> np.ndarray:
     print("Skaiciuojamas PCA...", flush=True)
     scaled = StandardScaler().fit_transform(dissim)
-    pca = PCA(n_components=2, svd_solver="full", random_state=0)
+    pca = PCA(n_components=n_components, svd_solver="full", random_state=0)
     return pca.fit_transform(scaled)
 
 
-def embedding_smacof(dissim: np.ndarray, attempts: int = 1, init_coords: np.ndarray = None) -> np.ndarray:
+def embedding_smacof(dissim: np.ndarray, attempts: int = 1, init_coords: np.ndarray = None, n_components: int = 2) -> np.ndarray:
     if attempts < 1:
         raise ValueError("attempts must be >= 1")
 
@@ -66,7 +67,7 @@ def embedding_smacof(dissim: np.ndarray, attempts: int = 1, init_coords: np.ndar
         coords, _stress = smacof(
             dissimilarities=dissim,
             metric=True,
-            n_components=2,
+            n_components=n_components,
             init=init_coords,
             n_init=1,
             n_jobs=None,
@@ -85,7 +86,7 @@ def embedding_smacof(dissim: np.ndarray, attempts: int = 1, init_coords: np.ndar
         coords, stress = smacof(
             dissimilarities=dissim,
             metric=True,
-            n_components=2,
+            n_components=n_components,
             init=None,
             n_init=1,
             n_jobs=None,
@@ -168,7 +169,76 @@ def plot_embedding(names: List[str], groups: List[str], coords: np.ndarray, out_
     plt.close(fig)
 
 
-def main(attempts: Union[int, str] = 1, links: bool = False):
+def plot_embedding_html(names: List[str], groups: List[str], coords: np.ndarray, out_path: str, matrix: np.ndarray = None, links: bool = False) -> None:
+    print(f"Braizomas 3D HTML grafikas: {os.path.basename(out_path)}", flush=True)
+    unique_groups = sorted(set(groups))
+    cmap = plt.get_cmap("tab10")
+    color_map = {g: cmap(i % cmap.N) for i, g in enumerate(unique_groups)}
+
+    data = []
+    coords = np.asarray(coords)
+    xs, ys, zs = coords[:, 0], coords[:, 1], coords[:, 2]
+
+    # Išdėstome taškus pagal grupes, kad tos pačios grupės būtų vienoje "trace" ir galėtume joms priskirti bendrą legendą
+    for g in unique_groups:
+        indices = [i for i, gg in enumerate(groups) if gg == g]
+        if not indices:
+            continue
+        trace = go.Scatter3d(
+            x=xs[indices].tolist(),
+            y=ys[indices].tolist(),
+            z=zs[indices].tolist(),
+            mode="markers+text",
+            marker=dict(size=4, color=["rgba(%d,%d,%d,1)" % tuple(int(255 * c) for c in color_map[g][:3]) for _ in indices]),
+            text=[_initials(names[i]) for i in indices],
+            textposition="top center",
+            name=g,
+        )
+        data.append(trace)
+
+    # links kaip Scatter3d.lines
+    if links and matrix is not None:
+        try:
+            max_count = float(matrix.max())
+        except Exception:
+            max_count = 0.0
+
+        if max_count > 0:
+            for i in range(len(names)):
+                for j in range(i + 1, len(names)):
+                    cnt = matrix[i, j]
+                    if cnt <= 0:
+                        continue
+                    norm = float(cnt) / max_count
+                    lw = 0.5 + 4.0 * norm
+                    line = go.Scatter3d(
+                        x=[xs[i], xs[j]],
+                        y=[ys[i], ys[j]],
+                        z=[zs[i], zs[j]],
+                        mode="lines",
+                        line=dict(color="gray", width=lw),
+                        opacity=0.5,
+                        showlegend=False,
+                    )
+                    data.append(line)
+
+    layout = go.Layout(
+        scene=dict(
+            xaxis=dict(title="X"),
+            yaxis=dict(title="Y"),
+            zaxis=dict(title="Z"),
+        ),
+        margin=dict(l=0, r=0, b=0, t=30),
+        legend=dict(itemsizing="constant"),
+    )
+
+    fig = go.Figure(data=data, layout=layout)
+    fig.update_layout(title_text="DMSTI darbuotojai 3D")
+    # pilnai "standalone" html failas, veikiantis tiesiog paleistas per browserį
+    fig.write_html(out_path, include_plotlyjs=True, full_html=True)
+
+
+def main(attempts: Union[int, str] = 1, links: bool = False, render_3d: bool = False):
 
     os.makedirs(OUTPUT_DIR, exist_ok=True)
     names, groups, mat = load_matrix()
@@ -177,14 +247,30 @@ def main(attempts: Union[int, str] = 1, links: bool = False):
 
     dissim = counts_to_dissimilarity(mat)
 
-    pca_coords = embedding_pca(dissim)
-    if isinstance(attempts, str) and attempts.lower() == "pca":
-        smacof_coords = embedding_smacof(dissim, attempts=1, init_coords=pca_coords)
-    else:
-        smacof_coords = embedding_smacof(dissim, attempts=attempts, init_coords=None)
+    if render_3d:
+        pca_coords_3d = embedding_pca(dissim, n_components=3)
+        if isinstance(attempts, str) and attempts.lower() == "pca":
+            smacof_coords_3d = embedding_smacof(dissim, attempts=1, init_coords=pca_coords_3d, n_components=3)
+        else:
+            smacof_coords_3d = embedding_smacof(dissim, attempts=attempts, init_coords=None, n_components=3)
 
-    plot_embedding(names, groups, pca_coords, os.path.join(OUTPUT_DIR, PCA_PLOT_FILE), matrix=mat, links=links)
-    plot_embedding(names, groups, smacof_coords, os.path.join(OUTPUT_DIR, SMACOF_PLOT_FILE), matrix=mat, links=links)
+        # "-3d" failo gale
+        pca_base, _ = os.path.splitext(PCA_PLOT_FILE)
+        smacof_base, _ = os.path.splitext(SMACOF_PLOT_FILE)
+        pca_html = f"{pca_base}-3d.html"
+        smacof_html = f"{smacof_base}-3d.html"
+
+        plot_embedding_html(names, groups, pca_coords_3d, os.path.join(OUTPUT_DIR, pca_html), matrix=mat, links=links)
+        plot_embedding_html(names, groups, smacof_coords_3d, os.path.join(OUTPUT_DIR, smacof_html), matrix=mat, links=links)
+    else:
+        pca_coords = embedding_pca(dissim)
+        if isinstance(attempts, str) and attempts.lower() == "pca":
+            smacof_coords = embedding_smacof(dissim, attempts=1, init_coords=pca_coords)
+        else:
+            smacof_coords = embedding_smacof(dissim, attempts=attempts, init_coords=None)
+
+        plot_embedding(names, groups, pca_coords, os.path.join(OUTPUT_DIR, PCA_PLOT_FILE), matrix=mat, links=links)
+        plot_embedding(names, groups, smacof_coords, os.path.join(OUTPUT_DIR, SMACOF_PLOT_FILE), matrix=mat, links=links)
 
     print("Vizualizavimas baigtas.", flush=True)
 
