@@ -74,4 +74,5 @@ Failų struktūra
 
 Pavyzdžiai
 ---------
-TODO: pavyzdžių aprašymas
+Pavyzdžius galite rasti čia: [DMSTI duomenų atvaizdavimo pavyzdžiai](https://ctrlon.github.io/co-publications-visualizer/assets/examples/)
+Bei direktorijoje `assets/examples/`
