@@ -1,13 +1,13 @@
 import json
 import os
 import shutil
-from typing import List, Tuple
+from typing import List, Tuple, Union
 
 import matplotlib.pyplot as plt
 import numpy as np
 from matplotlib.lines import Line2D
 from sklearn.decomposition import PCA
-from sklearn.manifold import MDS
+from sklearn.manifold import smacof
 from sklearn.preprocessing import StandardScaler
 
 from config import CACHE_DIR, OUTPUT_DIR, MATRIX_CACHE_FILE, EMPLOYEE_CACHE_FILE, PCA_PLOT_FILE, SMACOF_PLOT_FILE
@@ -55,30 +55,47 @@ def embedding_pca(dissim: np.ndarray) -> np.ndarray:
     return pca.fit_transform(scaled)
 
 
-def embedding_smacof(dissim: np.ndarray, attempts: int = 1) -> np.ndarray:
+def embedding_smacof(dissim: np.ndarray, attempts: int = 1, init_coords: np.ndarray = None) -> np.ndarray:
     if attempts < 1:
         raise ValueError("attempts must be >= 1")
 
     print(f"Skaiciuojamas SMACOF...", flush=True)
+
+    if init_coords is not None:
+        coords, _stress = smacof(
+            dissimilarities=dissim,
+            metric=True,
+            n_components=2,
+            init=init_coords,
+            n_init=1,
+            n_jobs=None,
+            max_iter=3000,
+            verbose=0,
+            eps=1e-9,
+            random_state=0,
+        )
+        return coords
+
     best_coords = None
     best_stress = float("inf")
 
     for seed in range(attempts):
-        mds = MDS(
+        coords, stress = smacof(
+            dissimilarities=dissim,
+            metric=True,
             n_components=2,
-            metric_mds=True,
-            metric="precomputed",
-            init="random",
+            init=None,
             n_init=1,
+            n_jobs=None,
             max_iter=3000,
+            verbose=0,
             eps=1e-9,
             random_state=seed,
         )
-        coords = mds.fit_transform(dissim)
-        if mds.stress_ < best_stress:
-            best_stress = mds.stress_
+        if stress < best_stress:
+            best_stress = stress
             best_coords = coords
-        _print_status_line(f"  bandymas {seed + 1}/{attempts}, best_stress: {best_stress:.4f}, stress: {mds.stress_:.4f}")
+        _print_status_line(f"  bandymas {seed + 1}/{attempts}, best_stress: {best_stress:.4f}, stress: {stress:.4f}")
 
     print()
     return best_coords
@@ -149,7 +166,7 @@ def plot_embedding(names: List[str], groups: List[str], coords: np.ndarray, out_
     plt.close(fig)
 
 
-def main(attempts: int = 1, links: bool = False):
+def main(attempts: Union[int, str] = 1, links: bool = False):
 
     os.makedirs(OUTPUT_DIR, exist_ok=True)
     names, groups, mat = load_matrix()
@@ -159,7 +176,10 @@ def main(attempts: int = 1, links: bool = False):
     dissim = counts_to_dissimilarity(mat)
 
     pca_coords = embedding_pca(dissim)
-    smacof_coords = embedding_smacof(dissim, attempts=attempts)
+    if isinstance(attempts, str) and attempts.lower() == "pca":
+        smacof_coords = embedding_smacof(dissim, attempts=1, init_coords=pca_coords)
+    else:
+        smacof_coords = embedding_smacof(dissim, attempts=attempts, init_coords=None)
 
     plot_embedding(names, groups, pca_coords, os.path.join(OUTPUT_DIR, PCA_PLOT_FILE), matrix=mat, links=links)
     plot_embedding(names, groups, smacof_coords, os.path.join(OUTPUT_DIR, SMACOF_PLOT_FILE), matrix=mat, links=links)
