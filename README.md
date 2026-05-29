@@ -35,6 +35,7 @@ Išvestis
 Išvesties kataloge `output` bus sukurti du paveikslėliai:
 - `DMSTI_employees-pca.png` — darbuotojų atvaizdavimas naudojant PCA metodą
 - `DMSTI_employees-smacof.png` — darbuotojų atvaizdavimas naudojant SMACOF metodą
+
 Jei naudojamas `3d` argumentas, sukurti failai bus du puslapiai su interaktyviais 3D grafais:
 - `DMSTI_employees-pca-3d.html` - PCA metodas
 - `DMSTI_employees-smacof-3d.html` - SMACOF metodas
@@ -74,5 +75,5 @@ Failų struktūra
 
 Pavyzdžiai
 ---------
-Pavyzdžius galite rasti čia: [DMSTI duomenų atvaizdavimo pavyzdžiai](https://ctrlon.github.io/co-publications-visualizer/assets/examples/)
+Pavyzdžius galite rasti čia: [DMSTI duomenų atvaizdavimo pavyzdžiai](https://ctrlon.github.io/co-publications-visualizer/assets/examples/)  
 Bei direktorijoje `assets/examples/`
