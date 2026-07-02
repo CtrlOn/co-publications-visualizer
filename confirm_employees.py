@@ -199,7 +199,7 @@ def _build_coauthorship_matrix(session: requests.Session, employees: List[Employ
 		for alias in employee.author_aliases:
 			alias_key = _normalize_name_key(alias)
 			name_to_index.setdefault(alias_key, index)
-	matrix = np.zeros((len(employees), len(employees)), dtype=int)
+	matrix = np.zeros((len(employees), len(employees)), dtype=float)
 	seen_publications: set[str] = set()
 
 	for employee in employees:
@@ -231,9 +231,10 @@ def _build_coauthorship_matrix(session: requests.Session, employees: List[Employ
 			if len(present_indices) < 2:
 				continue
 
+			weight = 1.0 / len(present_indices)
 			for left_index, right_index in combinations(present_indices, 2):
-				matrix[left_index, right_index] += 1
-				matrix[right_index, left_index] += 1
+				matrix[left_index, right_index] += weight
+				matrix[right_index, left_index] += weight
 
 		time.sleep(REQUEST_DELAY)
 
