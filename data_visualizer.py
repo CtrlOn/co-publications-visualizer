@@ -9,9 +9,17 @@ from matplotlib.lines import Line2D
 from sklearn.decomposition import PCA
 from sklearn.manifold import smacof
 from sklearn.preprocessing import StandardScaler
-import plotly.graph_objects as go
 
 from config import CACHE_DIR, OUTPUT_DIR, MATRIX_CACHE_FILE, EMPLOYEE_CACHE_FILE, PCA_PLOT_FILE, SMACOF_PLOT_FILE
+
+
+INSTITUTE_COLORS = {
+    "DMSTI": "#1f77b4",
+    "II": "#ff7f0e",
+    "MI": "#2ca02c",
+    "TMI": "#d62728",
+    "Unknown": "#7f7f7f",
+}
 
 
 def _print_status_line(message: str) -> None:
@@ -19,7 +27,7 @@ def _print_status_line(message: str) -> None:
     print(f"\r{message.ljust(width)}", end="", flush=True)
 
 
-def load_matrix() -> Tuple[List[str], List[str], np.ndarray]:
+def load_matrix() -> Tuple[List[str], List[str], List[str], np.ndarray]:
     print("Kraunama matrica ir darbuotoju duomenys...", flush=True)
     employee_cache_file = os.path.join(CACHE_DIR, EMPLOYEE_CACHE_FILE)
     matrix_cache_file = os.path.join(CACHE_DIR, MATRIX_CACHE_FILE)
@@ -35,7 +43,8 @@ def load_matrix() -> Tuple[List[str], List[str], np.ndarray]:
 
     names = [e["name"] for e in employees]
     groups = [e.get("group", "Unknown") for e in employees]
-    return names, groups, matrix_array
+    institutes = [e.get("institute", "Unknown") for e in employees]
+    return names, groups, institutes, matrix_array
 
 
 def counts_to_dissimilarity(matrix: np.ndarray) -> np.ndarray:
@@ -116,9 +125,23 @@ def _initials(full_name: str) -> str:
     return ""
 
 
-def plot_embedding(names: List[str], groups: List[str], coords: np.ndarray, out_path: str, matrix: np.ndarray = None, links: bool = False) -> None:
+def _legend_label_width(labels: List[str]) -> int:
+    return max((len(label) for label in labels), default=0)
+
+
+def plot_embedding(
+    names: List[str],
+    groups: List[str],
+    institutes: List[str],
+    coords: np.ndarray,
+    out_path: str,
+    matrix: np.ndarray = None,
+    links: bool = False,
+) -> None:
     print(f"Braizomas grafikas: {os.path.basename(out_path)}", flush=True)
-    fig, ax = plt.subplots(figsize=(10, 10))
+    legend_labels = sorted(set(groups)) + sorted(set(institutes))
+    fig_width = max(10.0, 10.0 + _legend_label_width(legend_labels) * 0.12)
+    fig, ax = plt.subplots(figsize=(fig_width, 10))
     x, y = coords[:, 0], coords[:, 1]
 
     ax.set_box_aspect(1)
@@ -127,9 +150,15 @@ def plot_embedding(names: List[str], groups: List[str], coords: np.ndarray, out_
         ax.grid(True, linestyle="--", linewidth=0.5, alpha=0.25)
 
     unique_groups = sorted(set(groups))
-    cmap = plt.get_cmap("tab10")
+    unique_institutes = [name for name in ["DMSTI", "II", "MI", "TMI"] if name in institutes]
+    unique_institutes.extend(sorted(set(institutes) - set(unique_institutes) - {"Unknown"}))
+    if "Unknown" in institutes:
+        unique_institutes.append("Unknown")
+
+    cmap = plt.get_cmap("tab20")
     color_map = {g: cmap(i % cmap.N) for i, g in enumerate(unique_groups)}
     colors = [color_map[g] for g in groups]
+    edge_colors = [INSTITUTE_COLORS.get(institute, INSTITUTE_COLORS["Unknown"]) for institute in institutes]
 
     # Jei duotas "links" argumentas - nubraizome ryšius tarp taškų pagal bendrų publikacijų skaičių.
     if links and matrix is not None:
@@ -150,38 +179,61 @@ def plot_embedding(names: List[str], groups: List[str], coords: np.ndarray, out_
                     alpha = 0.15 + 0.8 * norm
                     ax.plot([x[i], x[j]], [y[i], y[j]], color="gray", linewidth=lw, alpha=alpha, zorder=1)
 
-    ax.scatter(x, y, s=40, alpha=0.95, c=colors, zorder=2)
+    ax.scatter(x, y, s=42, alpha=0.95, c=colors, edgecolors=edge_colors, linewidths=1.2, zorder=2)
 
     for i, name in enumerate(names):
         label = _initials(name)
         ax.text(x[i], y[i], label, fontsize=6.5, ha="right", va="bottom", zorder=3) # dešinysis lygiavimas
 
-    # Legendos taškeliai padirbti su nulinio ilgio linija, kad atrodytu kaip scatter'yje
-    handles = [
+    group_handles = [
         Line2D([0], [0], marker="o", linestyle="", markersize=7, markerfacecolor=color_map[g], markeredgecolor=color_map[g], label=g)
         for g in unique_groups
     ]
-    ax.legend(handles=handles, title="Grupės", bbox_to_anchor=(1.02, 1), loc="upper left", fontsize=8, borderaxespad=0.0)
+    institute_handles = [
+        Line2D([0], [0], marker="o", linestyle="", markersize=7, markerfacecolor="white", markeredgecolor=INSTITUTE_COLORS.get(institute, INSTITUTE_COLORS["Unknown"]), markeredgewidth=1.5, label=institute)
+        for institute in unique_institutes
+    ]
+    group_legend = ax.legend(handles=group_handles, title="Grupės", bbox_to_anchor=(1.02, 1), loc="upper left", fontsize=8, borderaxespad=0.0)
+    ax.add_artist(group_legend)
+    ax.legend(handles=institute_handles, title="Institutas", bbox_to_anchor=(1.02, 0.45), loc="upper left", fontsize=8, borderaxespad=0.0)
 
-    ax.set_title("DMSTI darbuotojai plokštumoje pagal bendrų publikacijų kiekį")
-    fig.subplots_adjust(left=0.08, right=0.78, top=0.92, bottom=0.08)
+    ax.set_title("MIF darbuotojai plokštumoje pagal bendrų publikacijų kiekį")
+    fig.subplots_adjust(left=0.08, right=0.68, top=0.92, bottom=0.08)
     fig.savefig(out_path, dpi=150, bbox_inches="tight", pad_inches=0.25)
     plt.close(fig)
 
 
-def plot_embedding_html(names: List[str], groups: List[str], coords: np.ndarray, out_path: str, matrix: np.ndarray = None, links: bool = False) -> None:
+def plot_embedding_html(
+    names: List[str],
+    groups: List[str],
+    institutes: List[str],
+    coords: np.ndarray,
+    out_path: str,
+    matrix: np.ndarray = None,
+    links: bool = False,
+) -> None:
+    try:
+        import plotly.graph_objects as go
+    except ImportError as exc:
+        raise RuntimeError("3D HTML visualization requires the optional 'plotly' dependency. Install it with pip install plotly.") from exc
+
     print(f"Braizomas 3D HTML grafikas: {os.path.basename(out_path)}", flush=True)
     unique_groups = sorted(set(groups))
-    cmap = plt.get_cmap("tab10")
+    cmap = plt.get_cmap("tab20")
     color_map = {g: cmap(i % cmap.N) for i, g in enumerate(unique_groups)}
 
     data = []
     coords = np.asarray(coords)
     xs, ys, zs = coords[:, 0], coords[:, 1], coords[:, 2]
 
-    # Išdėstome taškus pagal grupes, kad tos pačios grupės būtų vienoje "trace" ir galėtume joms priskirti bendrą legendą
-    for g in unique_groups:
-        indices = [i for i, gg in enumerate(groups) if gg == g]
+    unique_institutes = [name for name in ["DMSTI", "II", "MI", "TMI"] if name in institutes]
+    unique_institutes.extend(sorted(set(institutes) - set(unique_institutes) - {"Unknown"}))
+    if "Unknown" in institutes:
+        unique_institutes.append("Unknown")
+
+    # Išdėstome taškus pagal institutus, kad trace galėtume priskirti bendrą kontūro spalvą.
+    for institute in unique_institutes:
+        indices = [i for i, current_institute in enumerate(institutes) if current_institute == institute]
         if not indices:
             continue
         trace = go.Scatter3d(
@@ -189,10 +241,14 @@ def plot_embedding_html(names: List[str], groups: List[str], coords: np.ndarray,
             y=ys[indices].tolist(),
             z=zs[indices].tolist(),
             mode="markers+text",
-            marker=dict(size=4, color=["rgba(%d,%d,%d,1)" % tuple(int(255 * c) for c in color_map[g][:3]) for _ in indices]),
+            marker=dict(
+                size=4,
+                color=["rgba(%d,%d,%d,1)" % tuple(int(255 * c) for c in color_map[groups[i]][:3]) for i in indices],
+                line=dict(color=INSTITUTE_COLORS.get(institute, INSTITUTE_COLORS["Unknown"]), width=1),
+            ),
             text=[_initials(names[i]) for i in indices],
             textposition="top center",
-            name=g,
+            name=institute,
         )
         data.append(trace)
 
@@ -233,7 +289,7 @@ def plot_embedding_html(names: List[str], groups: List[str], coords: np.ndarray,
     )
 
     fig = go.Figure(data=data, layout=layout)
-    fig.update_layout(title_text="DMSTI darbuotojai 3D")
+    fig.update_layout(title_text="MIF darbuotojai 3D")
     # pilnai "standalone" html failas, veikiantis tiesiog paleistas per browserį
     fig.write_html(out_path, include_plotlyjs=True, full_html=True)
 
@@ -241,7 +297,7 @@ def plot_embedding_html(names: List[str], groups: List[str], coords: np.ndarray,
 def main(attempts: Union[int, str] = 1, links: bool = False, render_3d: bool = False):
 
     os.makedirs(OUTPUT_DIR, exist_ok=True)
-    names, groups, mat = load_matrix()
+    names, groups, institutes, mat = load_matrix()
     if mat.size == 0: 
         raise SystemExit("Empty matrix")
 
@@ -260,8 +316,8 @@ def main(attempts: Union[int, str] = 1, links: bool = False, render_3d: bool = F
         pca_html = f"{pca_base}-3d.html"
         smacof_html = f"{smacof_base}-3d.html"
 
-        plot_embedding_html(names, groups, pca_coords_3d, os.path.join(OUTPUT_DIR, pca_html), matrix=mat, links=links)
-        plot_embedding_html(names, groups, smacof_coords_3d, os.path.join(OUTPUT_DIR, smacof_html), matrix=mat, links=links)
+        plot_embedding_html(names, groups, institutes, pca_coords_3d, os.path.join(OUTPUT_DIR, pca_html), matrix=mat, links=links)
+        plot_embedding_html(names, groups, institutes, smacof_coords_3d, os.path.join(OUTPUT_DIR, smacof_html), matrix=mat, links=links)
     else:
         pca_coords = embedding_pca(dissim)
         if isinstance(attempts, str) and attempts.lower() == "pca":
@@ -269,8 +325,8 @@ def main(attempts: Union[int, str] = 1, links: bool = False, render_3d: bool = F
         else:
             smacof_coords = embedding_smacof(dissim, attempts=attempts, init_coords=None)
 
-        plot_embedding(names, groups, pca_coords, os.path.join(OUTPUT_DIR, PCA_PLOT_FILE), matrix=mat, links=links)
-        plot_embedding(names, groups, smacof_coords, os.path.join(OUTPUT_DIR, SMACOF_PLOT_FILE), matrix=mat, links=links)
+        plot_embedding(names, groups, institutes, pca_coords, os.path.join(OUTPUT_DIR, PCA_PLOT_FILE), matrix=mat, links=links)
+        plot_embedding(names, groups, institutes, smacof_coords, os.path.join(OUTPUT_DIR, SMACOF_PLOT_FILE), matrix=mat, links=links)
 
     print("Vizualizavimas baigtas.", flush=True)
 

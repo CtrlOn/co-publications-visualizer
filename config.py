@@ -10,7 +10,7 @@ EMPLOYEE_CACHE_FILE = "employees_data.json"
 MATRIX_CACHE_FILE = "publication_matrix.npz"
 
 OUTPUT_DIR = "output"
-PCA_PLOT_FILE = "DMSTI_employees-pca.png"
-SMACOF_PLOT_FILE = "DMSTI_employees-smacof.png"
+PCA_PLOT_FILE = "MIF_employees-pca.png"
+SMACOF_PLOT_FILE = "MIF_employees-smacof.png"
 
 

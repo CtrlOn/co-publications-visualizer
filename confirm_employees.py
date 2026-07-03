@@ -10,6 +10,7 @@ import numpy as np
 import requests
 from bs4 import BeautifulSoup
 
+# OUT OF DATE!!!
 
 MII_BASE_URL = "https://www.mii.lt"
 STAFF_URL = f"{MII_BASE_URL}/struktura/darbuotojai/"

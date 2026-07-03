@@ -82,7 +82,7 @@ def main() -> None:
 		print("Talpykla jau egzistuoja, naudojama esama informacija. Noredami isvalyti talpykla, paleiskite su 'clean' argumentu.")
 
 	visualize(attempts=attempts_raw, links=links, render_3d=render_3d)
-	print("Vizualizacijos sukurtos: output/DMSTI_employees-pca.png, output/DMSTI_employees-smacof.png")
+	print("Vizualizacijos sukurtos: output/MIF_employees-pca.png, output/MIF_employees-smacof.png")
 
 
 if __name__ == "__main__":
