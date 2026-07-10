@@ -1,7 +1,9 @@
 import os
 import sys
 
-from config import CACHE_DIR, EMPLOYEE_CACHE_FILE, MATRIX_CACHE_FILE
+sys.stdout.reconfigure(encoding='utf-8')
+
+from config import CACHE_DIR, EMPLOYEE_CACHE_FILE, MATRIX_CACHE_FILE, SMACOF_PLOT_FILE
 from data_collector import collect_employees_and_matrix
 from data_visualizer import main as visualize
 
@@ -21,8 +23,7 @@ def _clear_cache() -> None:
 			os.remove(cache_path)
 
 
-def _parse_args(argv: list[str]) -> tuple[int | str, bool, bool]:
-	attempts: int | str = "pca"
+def _parse_args(argv: list[str]) -> tuple[bool, bool]:
 	links = False
 	render_3d = False
 
@@ -45,30 +46,15 @@ def _parse_args(argv: list[str]) -> tuple[int | str, bool, bool]:
 				continue
 			raise SystemExit("Neteisingas links formatas. Naudokite links, links=1, links=true arba links=yes.")
 
-		if arg.startswith("attempts="):
-			value = arg.split("=", 1)[1]
-			if value == "pca":
-				attempts = "pca"
-				continue
-			try:
-				attempts_int = int(value)
-			except ValueError as exc:
-				raise SystemExit("Neteisingas attempts formatas. Naudokite attempts=<sveikas_skaicius> arba attempts=pca.") from exc
-
-			if attempts_int < 1:
-				raise SystemExit("attempts turi buti >= 1")
-			attempts = attempts_int
-			continue
-
 		raise SystemExit(f"Nezinomas argumentas: {arg}")
 
-	return attempts, links, render_3d
+	return links, render_3d
 
 
 def main() -> None:
 	args = [arg.lower() for arg in sys.argv[1:]]
 	clean_requested = "clean" in args
-	attempts_raw, links, render_3d = _parse_args(args)
+	links, render_3d = _parse_args(args)
 
 	if clean_requested:
 		_clear_cache()
@@ -81,8 +67,11 @@ def main() -> None:
 	else:
 		print("Talpykla jau egzistuoja, naudojama esama informacija. Noredami isvalyti talpykla, paleiskite su 'clean' argumentu.")
 
-	visualize(attempts=attempts_raw, links=links, render_3d=render_3d)
-	print("Vizualizacijos sukurtos: output/DMSTI_employees-pca.png, output/DMSTI_employees-smacof.png")
+	visualize(links=links, render_3d=render_3d)
+	if render_3d:
+		print("Vizualizacija sukurta: output/VU_authors-smacof-3d.html")
+	else:
+		print(f"Vizualizacija sukurta: output/{SMACOF_PLOT_FILE}")
 
 
 if __name__ == "__main__":

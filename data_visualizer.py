@@ -4,6 +4,7 @@ import shutil
 from typing import List, Tuple, Union
 
 import matplotlib.pyplot as plt
+from matplotlib.collections import LineCollection
 import numpy as np
 from matplotlib.lines import Line2D
 from sklearn.decomposition import PCA
@@ -11,7 +12,7 @@ from sklearn.manifold import smacof
 from sklearn.preprocessing import StandardScaler
 import plotly.graph_objects as go
 
-from config import CACHE_DIR, OUTPUT_DIR, MATRIX_CACHE_FILE, EMPLOYEE_CACHE_FILE, PCA_PLOT_FILE, SMACOF_PLOT_FILE
+from config import CACHE_DIR, OUTPUT_DIR, MATRIX_CACHE_FILE, EMPLOYEE_CACHE_FILE, SMACOF_PLOT_FILE
 
 
 def _print_status_line(message: str) -> None:
@@ -51,9 +52,17 @@ def counts_to_dissimilarity(matrix: np.ndarray) -> np.ndarray:
 
 def embedding_pca(dissim: np.ndarray, n_components: int = 2) -> np.ndarray:
     print("Skaiciuojamas PCA...", flush=True)
+    print("  [1/3] Standartizuojama dissimilarity matrica...", flush=True)
     scaled = StandardScaler().fit_transform(dissim)
-    pca = PCA(n_components=n_components, svd_solver="full", random_state=0)
-    return pca.fit_transform(scaled)
+    
+    print(f"  [2/3] Inicializuojamas PCA modelis su greitu randomized SVD (n_components={n_components})...", flush=True)
+    pca = PCA(n_components=n_components, svd_solver="randomized", random_state=0)
+    
+    print("  [3/3] Vykdoma PCA dekompozicija ir koordinačių transformavimas...", flush=True)
+    coords = pca.fit_transform(scaled)
+    
+    print("  PCA skaičiavimas baigtas sėkmingai!", flush=True)
+    return coords
 
 
 def embedding_smacof(dissim: np.ndarray, attempts: int = 1, init_coords: np.ndarray = None, n_components: int = 2) -> np.ndarray:
@@ -71,9 +80,9 @@ def embedding_smacof(dissim: np.ndarray, attempts: int = 1, init_coords: np.ndar
             init=init_coords,
             n_init=1,
             n_jobs=None,
-            max_iter=3000,
-            verbose=0,
-            eps=1e-9,
+            max_iter=300,
+            verbose=2,
+            eps=1e-4,
             random_state=0,
         )
         return coords
@@ -83,6 +92,7 @@ def embedding_smacof(dissim: np.ndarray, attempts: int = 1, init_coords: np.ndar
     best_stress = float("inf")
 
     for seed in range(attempts):
+        print(f"\n--- SMACOF bandymas {seed + 1}/{attempts} ---", flush=True)
         coords, stress = smacof(
             dissimilarities=dissim,
             metric=True,
@@ -90,15 +100,15 @@ def embedding_smacof(dissim: np.ndarray, attempts: int = 1, init_coords: np.ndar
             init=None,
             n_init=1,
             n_jobs=None,
-            max_iter=3000,
-            verbose=0,
-            eps=1e-9,
+            max_iter=300,
+            verbose=2,
+            eps=1e-4,
             random_state=seed,
         )
         if stress < best_stress:
             best_stress = stress
             best_coords = coords
-        _print_status_line(f"  bandymas {seed + 1}/{attempts}, best_stress: {best_stress:.4f}, stress: {stress:.4f}")
+        print(f"-> Bandymas {seed + 1} baigtas. Stress: {stress:.4f}", flush=True)
 
     print()
     return best_coords
@@ -118,20 +128,20 @@ def _initials(full_name: str) -> str:
 
 def plot_embedding(names: List[str], groups: List[str], coords: np.ndarray, out_path: str, matrix: np.ndarray = None, links: bool = False) -> None:
     print(f"Braizomas grafikas: {os.path.basename(out_path)}", flush=True)
-    fig, ax = plt.subplots(figsize=(10, 10))
+    
+    print("  [1/6] Inicializuojama didelės raiškos drobė (80x80 in)...", flush=True)
+    fig, ax = plt.subplots(figsize=(80, 80))
     x, y = coords[:, 0], coords[:, 1]
 
     ax.set_box_aspect(1)
-    # Kai yra "links" grid'o nededam, nes bus per daug mišrainės.
     if not links:
-        ax.grid(True, linestyle="--", linewidth=0.5, alpha=0.25)
+        ax.grid(True, linestyle="--", linewidth=1.5, alpha=0.2)
 
     unique_groups = sorted(set(groups))
-    cmap = plt.get_cmap("tab10")
+    cmap = plt.get_cmap("tab20")
     color_map = {g: cmap(i % cmap.N) for i, g in enumerate(unique_groups)}
     colors = [color_map[g] for g in groups]
 
-    # Jei duotas "links" argumentas - nubraizome ryšius tarp taškų pagal bendrų publikacijų skaičių.
     if links and matrix is not None:
         try:
             max_count = float(matrix.max())
@@ -139,40 +149,62 @@ def plot_embedding(names: List[str], groups: List[str], coords: np.ndarray, out_
             max_count = 0.0
 
         if max_count > 0:
-            for i in range(len(names)):
-                for j in range(i + 1, len(names)):
+            print("  [2/6] Skaičiuojami ir optimizuojami bendraautorių ryšių segmentai...", flush=True)
+            segments = []
+            linewidths = []
+            alphas = []
+            
+            total_elements = len(names)
+            for i in range(total_elements):
+                if i % 200 == 0 and i > 0:
+                    print(f"    Paruošta segmentų autoriaus {i}/{total_elements} ryšiams...", flush=True)
+                for j in range(i + 1, total_elements):
                     cnt = matrix[i, j]
                     if cnt <= 0:
                         continue
                     norm = float(cnt) / max_count
-                    # Linijos storis ir skaidrumas priklauso nuo bendrų darbų kiekio
-                    lw = 0.3 + 1.7 * norm
-                    alpha = 0.15 + 0.8 * norm
-                    ax.plot([x[i], x[j]], [y[i], y[j]], color="gray", linewidth=lw, alpha=alpha, zorder=1)
+                    segments.append([(x[i], y[i]), (x[j], y[j])])
+                    linewidths.append(1.0 + 8.0 * norm)
+                    alphas.append(0.15 + 0.8 * norm)
 
-    ax.scatter(x, y, s=40, alpha=0.95, c=colors, zorder=2)
+            if segments:
+                print(f"  [3/6] Braižoma {len(segments)} ryšių linijų naudojant LineCollection...", flush=True)
+                rgba_colors = [(0.5, 0.5, 0.5, a) for a in alphas]
+                lc = LineCollection(segments, linewidths=linewidths, colors=rgba_colors, zorder=1)
+                ax.add_collection(lc)
+    else:
+        print("  [2/6] Ryšių linijos atjungtos.", flush=True)
+        print("  [3/6] Ryšių braižymas praleistas.", flush=True)
 
+    print("  [4/6] Braižomi darbuotojų taškai...", flush=True)
+    ax.scatter(x, y, s=400, alpha=0.9, c=colors, zorder=2)
+
+    print("  [5/6] Pridedamos pilnos autorių pavardės ant grafiko...", flush=True)
+    total_names = len(names)
     for i, name in enumerate(names):
-        label = _initials(name)
-        ax.text(x[i], y[i], label, fontsize=6.5, ha="right", va="bottom", zorder=3) # dešinysis lygiavimas
+        if i % 300 == 0 and i > 0:
+            print(f"    Uždėta {i}/{total_names} autorių vardų...", flush=True)
+        ax.text(x[i], y[i], name, fontsize=12, ha="right", va="bottom", zorder=3)
 
-    # Legendos taškeliai padirbti su nulinio ilgio linija, kad atrodytu kaip scatter'yje
     handles = [
-        Line2D([0], [0], marker="o", linestyle="", markersize=7, markerfacecolor=color_map[g], markeredgecolor=color_map[g], label=g)
+        Line2D([0], [0], marker="o", linestyle="", markersize=20, markerfacecolor=color_map[g], markeredgecolor=color_map[g], label=g)
         for g in unique_groups
     ]
-    ax.legend(handles=handles, title="Grupės", bbox_to_anchor=(1.02, 1), loc="upper left", fontsize=8, borderaxespad=0.0)
+    ax.legend(handles=handles, title="Fakultetai", bbox_to_anchor=(1.01, 1), loc="upper left", fontsize=18, title_fontsize=22, borderaxespad=0.0)
 
-    ax.set_title("DMSTI darbuotojai plokštumoje pagal bendrų publikacijų kiekį")
-    fig.subplots_adjust(left=0.08, right=0.78, top=0.92, bottom=0.08)
-    fig.savefig(out_path, dpi=150, bbox_inches="tight", pad_inches=0.25)
+    ax.set_title("Vilniaus universiteto autorių mokslo žemėlapis (koautoriavimo ryšiai)", fontsize=36, pad=30)
+    fig.subplots_adjust(left=0.05, right=0.82, top=0.94, bottom=0.05)
+    
+    print("  [6/6] Įrašomas milžiniškas 16K paveikslėlis į diską (gali užtrukti ~10-15s)...", flush=True)
+    fig.savefig(out_path, dpi=200, bbox_inches="tight", pad_inches=0.5)
     plt.close(fig)
+    print("  Paveikslėlis sėkmingai išsaugotas!", flush=True)
 
 
 def plot_embedding_html(names: List[str], groups: List[str], coords: np.ndarray, out_path: str, matrix: np.ndarray = None, links: bool = False) -> None:
     print(f"Braizomas 3D HTML grafikas: {os.path.basename(out_path)}", flush=True)
     unique_groups = sorted(set(groups))
-    cmap = plt.get_cmap("tab10")
+    cmap = plt.get_cmap("tab20")
     color_map = {g: cmap(i % cmap.N) for i, g in enumerate(unique_groups)}
 
     data = []
@@ -188,15 +220,15 @@ def plot_embedding_html(names: List[str], groups: List[str], coords: np.ndarray,
             x=xs[indices].tolist(),
             y=ys[indices].tolist(),
             z=zs[indices].tolist(),
-            mode="markers+text",
+            mode="markers",
             marker=dict(size=4, color=["rgba(%d,%d,%d,1)" % tuple(int(255 * c) for c in color_map[g][:3]) for _ in indices]),
-            text=[_initials(names[i]) for i in indices],
+            text=[names[i] for i in indices],
             textposition="top center",
             name=g,
         )
         data.append(trace)
 
-    # links kaip Scatter3d.lines
+    # links kaip vienas go.Scatter3d trace su None separatoriais (itin optimalus braižymas)
     if links and matrix is not None:
         try:
             max_count = float(matrix.max())
@@ -204,23 +236,36 @@ def plot_embedding_html(names: List[str], groups: List[str], coords: np.ndarray,
             max_count = 0.0
 
         if max_count > 0:
-            for i in range(len(names)):
-                for j in range(i + 1, len(names)):
+            print("  [2/3] Ruošiami 3D ryšių segmentai...", flush=True)
+            line_x = []
+            line_y = []
+            line_z = []
+            
+            total_elements = len(names)
+            for i in range(total_elements):
+                for j in range(i + 1, total_elements):
                     cnt = matrix[i, j]
                     if cnt <= 0:
                         continue
-                    norm = float(cnt) / max_count
-                    lw = 0.5 + 4.0 * norm
-                    line = go.Scatter3d(
-                        x=[xs[i], xs[j]],
-                        y=[ys[i], ys[j]],
-                        z=[zs[i], zs[j]],
-                        mode="lines",
-                        line=dict(color="gray", width=lw),
-                        opacity=0.5,
-                        showlegend=False,
-                    )
-                    data.append(line)
+                    line_x.extend([xs[i], xs[j], None])
+                    line_y.extend([ys[i], ys[j], None])
+                    line_z.extend([zs[i], zs[j], None])
+
+            if line_x:
+                print(f"  [3/3] Braižoma 3D ryšių linijų grupė ({len(line_x)//3} vnt)...", flush=True)
+                line_trace = go.Scatter3d(
+                    x=line_x,
+                    y=line_y,
+                    z=line_z,
+                    mode="lines",
+                    line=dict(color="rgba(128,128,128,0.25)", width=1.5),
+                    showlegend=False,
+                )
+                data.append(line_trace)
+        else:
+            print("  [2/3] Ryšių segmentai tušti.", flush=True)
+    else:
+        print("  [2/3] 3D ryšių braižymas praleistas.", flush=True)
 
     layout = go.Layout(
         scene=dict(
@@ -238,8 +283,7 @@ def plot_embedding_html(names: List[str], groups: List[str], coords: np.ndarray,
     fig.write_html(out_path, include_plotlyjs=True, full_html=True)
 
 
-def main(attempts: Union[int, str] = 1, links: bool = False, render_3d: bool = False):
-
+def main(links: bool = False, render_3d: bool = False):
     os.makedirs(OUTPUT_DIR, exist_ok=True)
     names, groups, mat = load_matrix()
     if mat.size == 0: 
@@ -249,27 +293,14 @@ def main(attempts: Union[int, str] = 1, links: bool = False, render_3d: bool = F
 
     if render_3d:
         pca_coords_3d = embedding_pca(dissim, n_components=3)
-        if isinstance(attempts, str) and attempts.lower() == "pca":
-            smacof_coords_3d = embedding_smacof(dissim, attempts=1, init_coords=pca_coords_3d, n_components=3)
-        else:
-            smacof_coords_3d = embedding_smacof(dissim, attempts=attempts, init_coords=None, n_components=3)
+        smacof_coords_3d = embedding_smacof(dissim, attempts=1, init_coords=pca_coords_3d, n_components=3)
 
-        # "-3d" failo gale
-        pca_base, _ = os.path.splitext(PCA_PLOT_FILE)
-        smacof_base, _ = os.path.splitext(SMACOF_PLOT_FILE)
-        pca_html = f"{pca_base}-3d.html"
-        smacof_html = f"{smacof_base}-3d.html"
-
-        plot_embedding_html(names, groups, pca_coords_3d, os.path.join(OUTPUT_DIR, pca_html), matrix=mat, links=links)
+        smacof_html = "VU_authors-smacof-3d.html"
         plot_embedding_html(names, groups, smacof_coords_3d, os.path.join(OUTPUT_DIR, smacof_html), matrix=mat, links=links)
     else:
-        pca_coords = embedding_pca(dissim)
-        if isinstance(attempts, str) and attempts.lower() == "pca":
-            smacof_coords = embedding_smacof(dissim, attempts=1, init_coords=pca_coords)
-        else:
-            smacof_coords = embedding_smacof(dissim, attempts=attempts, init_coords=None)
+        pca_coords = embedding_pca(dissim, n_components=2)
+        smacof_coords = embedding_smacof(dissim, attempts=1, init_coords=pca_coords, n_components=2)
 
-        plot_embedding(names, groups, pca_coords, os.path.join(OUTPUT_DIR, PCA_PLOT_FILE), matrix=mat, links=links)
         plot_embedding(names, groups, smacof_coords, os.path.join(OUTPUT_DIR, SMACOF_PLOT_FILE), matrix=mat, links=links)
 
     print("Vizualizavimas baigtas.", flush=True)

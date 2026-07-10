@@ -10,7 +10,10 @@ EMPLOYEE_CACHE_FILE = "employees_data.json"
 MATRIX_CACHE_FILE = "publication_matrix.npz"
 
 OUTPUT_DIR = "output"
-PCA_PLOT_FILE = "DMSTI_employees-pca.png"
-SMACOF_PLOT_FILE = "DMSTI_employees-smacof.png"
+SMACOF_PLOT_FILE = "VU_authors-smacof.png"
+
+
+# Našumo apribojimai
+MAX_WORKERS = 100000  # Maksimalus darbuotojų skaičius (kad neperkaistų vizualizatorius)
 
 
