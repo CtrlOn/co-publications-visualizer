@@ -122,8 +122,8 @@ def collect_employees_and_matrix() -> Dict[str, Any]:
 	# 3. Atrenkame top aktyviausius autorius
 	sorted_authors = sorted(worker_pub_counts.items(), key=lambda x: x[1], reverse=True)
 	top_authors_keys = [k for k, _ in sorted_authors[:MAX_WORKERS]]
+
 	top_authors_set = set(top_authors_keys)
-	
 	print(f"Pasirinkta {len(top_authors_keys)} aktyviausių autorių.", flush=True)
 	
 	# 4. Sukuriame darbuotojų sąrašą
@@ -144,7 +144,7 @@ def collect_employees_and_matrix() -> Dict[str, Any]:
 		key_to_index[key] = idx
 		
 	# 5. Skaičiuojame koautoriavimo matricą
-	matrix = np.zeros((len(employees), len(employees)), dtype=float)
+	matrix = np.zeros((len(employees), len(employees)), dtype=np.float32)
 	seen_publications = set()
 	
 	total_pubs = len(raw_publications)

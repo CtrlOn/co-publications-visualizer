@@ -12,7 +12,7 @@ from sklearn.manifold import smacof
 from sklearn.preprocessing import StandardScaler
 import plotly.graph_objects as go
 
-from config import CACHE_DIR, OUTPUT_DIR, MATRIX_CACHE_FILE, EMPLOYEE_CACHE_FILE, SMACOF_PLOT_FILE
+from config import CACHE_DIR, OUTPUT_DIR, MATRIX_CACHE_FILE, EMPLOYEE_CACHE_FILE, SMACOF_PLOT_FILE, PLOT_FIGSIZE, PLOT_DPI
 
 
 def _print_status_line(message: str) -> None:
@@ -33,6 +33,8 @@ def load_matrix() -> Tuple[List[str], List[str], np.ndarray]:
 
     with np.load(matrix_cache_file) as data:
         matrix_array = data["matrix"]
+        if matrix_array.dtype != np.float32:
+            matrix_array = matrix_array.astype(np.float32, copy=False)
 
     names = [e["name"] for e in employees]
     groups = [e.get("group", "Unknown") for e in employees]
@@ -44,22 +46,22 @@ def counts_to_dissimilarity(matrix: np.ndarray) -> np.ndarray:
     # Kadangi turimi duomenys yra "kontrastingi" t.y. darbuotojai arba visai neturi ryšių, arba jei turi, tai dažnai daug
     # Dėl to bendrų publikacijų kiekį transformuojame exponentiškai.
     # Naudojant sqrt kai kurie taškeliai overlap'ina, o cbrt (cube root) atrodo geriau
-    # Ateityje pridėsiu paleidimo argumentą, su formulių šablonais, jei programa būtų naudojama kitiems duomenims
-    D = 1.0 / (np.cbrt(matrix) + 1.0)
-    np.fill_diagonal(D, 0.0)
-    return D
+    # Atliekame skaičiavimus visiškai "in-place", kad neeikvotume RAM kopijoms!
+    np.cbrt(matrix, out=matrix)
+    matrix += 1.0
+    np.divide(1.0, matrix, out=matrix)
+    np.fill_diagonal(matrix, 0.0)
+    return matrix
 
 
 def embedding_pca(dissim: np.ndarray, n_components: int = 2) -> np.ndarray:
     print("Skaiciuojamas PCA...", flush=True)
-    print("  [1/3] Standartizuojama dissimilarity matrica...", flush=True)
-    scaled = StandardScaler().fit_transform(dissim)
     
-    print(f"  [2/3] Inicializuojamas PCA modelis su greitu randomized SVD (n_components={n_components})...", flush=True)
+    print(f"  [1/2] Inicializuojamas PCA modelis su greitu randomized SVD (n_components={n_components})...", flush=True)
     pca = PCA(n_components=n_components, svd_solver="randomized", random_state=0)
     
-    print("  [3/3] Vykdoma PCA dekompozicija ir koordinačių transformavimas...", flush=True)
-    coords = pca.fit_transform(scaled)
+    print("  [2/2] Vykdoma PCA dekompozicija ir koordinačių transformavimas...", flush=True)
+    coords = pca.fit_transform(dissim)
     
     print("  PCA skaičiavimas baigtas sėkmingai!", flush=True)
     return coords
@@ -129,8 +131,8 @@ def _initials(full_name: str) -> str:
 def plot_embedding(names: List[str], groups: List[str], coords: np.ndarray, out_path: str, matrix: np.ndarray = None, links: bool = False) -> None:
     print(f"Braizomas grafikas: {os.path.basename(out_path)}", flush=True)
     
-    print("  [1/6] Inicializuojama didelės raiškos drobė (80x80 in)...", flush=True)
-    fig, ax = plt.subplots(figsize=(80, 80))
+    print(f"  [1/6] Inicializuojama drobė ({PLOT_FIGSIZE[0]}x{PLOT_FIGSIZE[1]} in)...", flush=True)
+    fig, ax = plt.subplots(figsize=PLOT_FIGSIZE)
     x, y = coords[:, 0], coords[:, 1]
 
     ax.set_box_aspect(1)
@@ -144,7 +146,18 @@ def plot_embedding(names: List[str], groups: List[str], coords: np.ndarray, out_
 
     if links and matrix is not None:
         try:
-            max_count = float(matrix.max())
+            # Kadangi matrix buvo transformuota in-place į dissimilarity,
+            # mažiausias dissimilarity d (atmetant 0.0 įstrižainėje) atitinka max_count:
+            # min_d = 1 / (cbrt(max_count) + 1)  =>  max_count = (1 / min_d - 1)^3
+            non_zero_d = matrix[matrix > 0.0]
+            if non_zero_d.size > 0:
+                min_d = non_zero_d.min()
+                if min_d < 1.0:
+                    max_count = (1.0 / min_d - 1.0) ** 3
+                else:
+                    max_count = 0.0
+            else:
+                max_count = 0.0
         except Exception:
             max_count = 0.0
 
@@ -159,9 +172,11 @@ def plot_embedding(names: List[str], groups: List[str], coords: np.ndarray, out_
                 if i % 200 == 0 and i > 0:
                     print(f"    Paruošta segmentų autoriaus {i}/{total_elements} ryšiams...", flush=True)
                 for j in range(i + 1, total_elements):
-                    cnt = matrix[i, j]
-                    if cnt <= 0:
+                    d_val = matrix[i, j]
+                    # Jei dissimilarity d >= 1.0 arba d <= 0.0, vadinasi bendrų publikacijų nėra arba tai įstrižainė
+                    if d_val >= 1.0 or d_val <= 0.0:
                         continue
+                    cnt = (1.0 / d_val - 1.0) ** 3
                     norm = float(cnt) / max_count
                     segments.append([(x[i], y[i]), (x[j], y[j])])
                     linewidths.append(1.0 + 8.0 * norm)
@@ -195,8 +210,10 @@ def plot_embedding(names: List[str], groups: List[str], coords: np.ndarray, out_
     ax.set_title("Vilniaus universiteto autorių mokslo žemėlapis (koautoriavimo ryšiai)", fontsize=36, pad=30)
     fig.subplots_adjust(left=0.05, right=0.82, top=0.94, bottom=0.05)
     
-    print("  [6/6] Įrašomas milžiniškas 16K paveikslėlis į diską (gali užtrukti ~10-15s)...", flush=True)
-    fig.savefig(out_path, dpi=200, bbox_inches="tight", pad_inches=0.5)
+    width_px = int(PLOT_FIGSIZE[0] * PLOT_DPI)
+    height_px = int(PLOT_FIGSIZE[1] * PLOT_DPI)
+    print(f"  [6/6] Įrašomas paveikslėlis ({width_px}x{height_px} px) į diską...", flush=True)
+    fig.savefig(out_path, dpi=PLOT_DPI, bbox_inches="tight", pad_inches=0.5)
     plt.close(fig)
     print("  Paveikslėlis sėkmingai išsaugotas!", flush=True)
 
@@ -231,7 +248,15 @@ def plot_embedding_html(names: List[str], groups: List[str], coords: np.ndarray,
     # links kaip vienas go.Scatter3d trace su None separatoriais (itin optimalus braižymas)
     if links and matrix is not None:
         try:
-            max_count = float(matrix.max())
+            non_zero_d = matrix[matrix > 0.0]
+            if non_zero_d.size > 0:
+                min_d = non_zero_d.min()
+                if min_d < 1.0:
+                    max_count = (1.0 / min_d - 1.0) ** 3
+                else:
+                    max_count = 0.0
+            else:
+                max_count = 0.0
         except Exception:
             max_count = 0.0
 
@@ -244,8 +269,8 @@ def plot_embedding_html(names: List[str], groups: List[str], coords: np.ndarray,
             total_elements = len(names)
             for i in range(total_elements):
                 for j in range(i + 1, total_elements):
-                    cnt = matrix[i, j]
-                    if cnt <= 0:
+                    d_val = matrix[i, j]
+                    if d_val >= 1.0 or d_val <= 0.0:
                         continue
                     line_x.extend([xs[i], xs[j], None])
                     line_y.extend([ys[i], ys[j], None])
