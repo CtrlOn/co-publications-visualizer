@@ -63,68 +63,102 @@ def collect_employees_and_matrix() -> Dict[str, Any]:
 	files = [f for f in os.listdir(publications_dir) if f.lower().endswith(".xls")]
 	if not files:
 		raise FileNotFoundError(f"Kataloge '{publications_dir}' nerasta jokių .XLS failų.")
-		
-	print(f"Rasta {len(files)} .XLS failų. Pradedamas konvertavimas į UTF-8 CSV...", flush=True)
-	
-	# 1. Konvertuojame visus XLS failus į UTF-8 CSV
-	for f in files:
-		xls_path = os.path.join(publications_dir, f)
-		csv_path = os.path.join(CACHE_DIR, "pubs-csv", os.path.splitext(f)[0] + ".csv")
-		
-		print(f"  - Konvertuojama {f}...", flush=True)
-		book = xlrd.open_workbook(xls_path)
-		sheet = book.sheet_by_index(0)
-		
-		with open(csv_path, "w", encoding="utf-8", newline="") as csv_f:
-			writer = csv.writer(csv_f)
-			for r in range(sheet.nrows):
-				writer.writerow(sheet.row_values(r))
-				
-	print("Konvertavimas baigtas. Pradedama publikacijų analizė...", flush=True)
-	
-	# 2. Skenuojame CSV failus ir kaupiame duomenis
-	csv_files = [f for f in os.listdir(os.path.join(CACHE_DIR, "pubs-csv")) if f.lower().endswith(".csv")]
+	print(f"Rasta {len(files)} .XLS failų. Pradedamas konvertavimas ir analizė...", flush=True)
 	
 	raw_publications: List[Tuple[str, List[Tuple[str, str]], str]] = []
 	worker_pub_counts: Dict[str, int] = {}
 	worker_displays: Dict[str, str] = {}
 	worker_faculties: Dict[str, Dict[str, int]] = {}
+	employed_workers_set = set() # Čia saugosime visus autorius, kurie bent kartą buvo paryškinti (bold) XLS faile
 	
 	pub_pattern = re.compile(r"^\d+\.$")
 	
-	for f in csv_files:
-		csv_path = os.path.join(CACHE_DIR, "pubs-csv", f)
+	# 1. Konvertuojame visus XLS failus į UTF-8 CSV ir kartu analizuojame duomenis iš XLS (su formatavimo informacija!)
+	for f in files:
+		xls_path = os.path.join(publications_dir, f)
+		csv_path = os.path.join(CACHE_DIR, "pubs-csv", os.path.splitext(f)[0] + ".csv")
+		
 		name_without_ext = os.path.splitext(f)[0]
 		match = re.match(r"^(.*?)-\d{4}-\d{2}-\d{2}$", name_without_ext)
 		faculty_name = match.group(1) if match else name_without_ext
 		
-		print(f"  - Skenuojama {f}...", flush=True)
-		with open(csv_path, "r", encoding="utf-8") as csv_f:
-			reader = csv.reader(csv_f)
-			for row in reader:
-				if len(row) >= 3 and pub_pattern.match(row[0].strip()):
-					pub_text = row[2].strip()
-					authors = _parse_authors_with_display(pub_text)
-					if not authors:
-						continue
+		print(f"  - Apdorojamas ir konvertuojamas {f}...", flush=True)
+		book = xlrd.open_workbook(xls_path, formatting_info=True)
+		sheet = book.sheet_by_index(0)
+		
+		with open(csv_path, "w", encoding="utf-8", newline="") as csv_f:
+			writer = csv.writer(csv_f)
+			for r in range(sheet.nrows):
+				row_vals = sheet.row_values(r)
+				writer.writerow(row_vals)
+				
+				# Analizuojame eilutę, jei tai yra publikacija
+				if len(row_vals) >= 3:
+					val_col0 = str(row_vals[0]).strip()
+					if pub_pattern.match(val_col0):
+						pub_text = str(row_vals[2]).strip()
+						authors = _parse_authors_with_display(pub_text)
+						if not authors:
+							continue
+							
+						raw_publications.append((pub_text, authors, faculty_name))
 						
-					raw_publications.append((pub_text, authors, faculty_name))
-					for display_name, normalized_key in authors:
-						worker_pub_counts[normalized_key] = worker_pub_counts.get(normalized_key, 0) + 1
-						worker_displays[normalized_key] = display_name
+						# Ištraukiame paryškintus (bold) sub-tekstus iš Col 2 (naudodami rich text formatavimą)
+						bold_texts = []
+						runlist = sheet.rich_text_runlist_map.get((r, 2))
+						if runlist:
+							for idx, (char_pos, font_idx) in enumerate(runlist):
+								try:
+									font = book.font_list[font_idx]
+									if font.bold or font.weight > 400:
+										start = char_pos
+										end = runlist[idx+1][0] if idx + 1 < len(runlist) else len(pub_text)
+										bold_texts.append(pub_text[start:end])
+								except Exception:
+									pass
+						else:
+							# Jei nėra runlist, patikriname ar visa celė paryškinta
+							try:
+								xf_idx = sheet.cell_xf_index(r, 2)
+								font = book.font_list[book.xf_list[xf_idx].font_index]
+								if font.bold or font.weight > 400:
+									bold_texts.append(pub_text)
+							except Exception:
+								pass
+								
+						normalized_bolds = { _normalize_name_key(b) for b in bold_texts }
 						
-						if normalized_key not in worker_faculties:
-							worker_faculties[normalized_key] = {}
-						worker_faculties[normalized_key][faculty_name] = worker_faculties[normalized_key].get(faculty_name, 0) + 1
-						
-	print(f"Iš viso rasta unikalių autorių: {len(worker_pub_counts)}", flush=True)
+						for display_name, normalized_key in authors:
+							worker_pub_counts[normalized_key] = worker_pub_counts.get(normalized_key, 0) + 1
+							worker_displays[normalized_key] = display_name
+							
+							if normalized_key not in worker_faculties:
+								worker_faculties[normalized_key] = {}
+							worker_faculties[normalized_key][faculty_name] = worker_faculties[normalized_key].get(faculty_name, 0) + 1
+							
+							# Sutapatiname autorių su paryškintais tekstais (tai reiškia, kad jis yra VU darbuotojas)
+							is_employed = False
+							for nb in normalized_bolds:
+								if normalized_key in nb or nb in normalized_key:
+									is_employed = True
+									break
+									
+							if is_employed:
+								employed_workers_set.add(normalized_key)
+								
+	print(f"Iš viso rasta unikalių autorių publikacijose: {len(worker_pub_counts)}", flush=True)
+	print(f"Iš jų šiuo metu dirba VU (buvo paryškinti XLS): {len(employed_workers_set)}", flush=True)
 	
-	# 3. Atrenkame top aktyviausius autorius
+	# 3. Atrenkame top aktyviausius autorius, kurie yra šiuo metu įdarbinti VU (paryškinti XLS failuose)
 	sorted_authors = sorted(worker_pub_counts.items(), key=lambda x: x[1], reverse=True)
-	top_authors_keys = [k for k, _ in sorted_authors[:MAX_WORKERS]]
-
+	employed_sorted_authors = [
+		(k, count) for k, count in sorted_authors 
+		if k in employed_workers_set
+	]
+	
+	top_authors_keys = [k for k, _ in employed_sorted_authors[:MAX_WORKERS]]
 	top_authors_set = set(top_authors_keys)
-	print(f"Pasirinkta {len(top_authors_keys)} aktyviausių autorių.", flush=True)
+	print(f"Pasirinkta {len(top_authors_keys)} aktyviausių įdarbintų autorių.", flush=True)
 	
 	# 4. Sukuriame darbuotojų sąrašą
 	employees: List[Dict[str, Any]] = []

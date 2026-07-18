@@ -44,10 +44,9 @@ def load_matrix() -> Tuple[List[str], List[str], np.ndarray]:
 def counts_to_dissimilarity(matrix: np.ndarray) -> np.ndarray:
     ## SVARBI DALIS:
     # Kadangi turimi duomenys yra "kontrastingi" t.y. darbuotojai arba visai neturi ryšių, arba jei turi, tai dažnai daug
-    # Dėl to bendrų publikacijų kiekį transformuojame exponentiškai.
-    # Naudojant sqrt kai kurie taškeliai overlap'ina, o cbrt (cube root) atrodo geriau
+    # Dėl to bendrų publikacijų kiekį transformuojame logaritmiškai (natūraliuoju logaritmu).
     # Atliekame skaičiavimus visiškai "in-place", kad neeikvotume RAM kopijoms!
-    np.cbrt(matrix, out=matrix)
+    np.log1p(matrix, out=matrix)
     matrix += 1.0
     np.divide(1.0, matrix, out=matrix)
     np.fill_diagonal(matrix, 0.0)
@@ -82,9 +81,9 @@ def embedding_smacof(dissim: np.ndarray, attempts: int = 1, init_coords: np.ndar
             init=init_coords,
             n_init=1,
             n_jobs=None,
-            max_iter=300,
+            max_iter=100,
             verbose=2,
-            eps=1e-4,
+            eps=1e-6,
             random_state=0,
         )
         return coords
@@ -102,9 +101,9 @@ def embedding_smacof(dissim: np.ndarray, attempts: int = 1, init_coords: np.ndar
             init=None,
             n_init=1,
             n_jobs=None,
-            max_iter=300,
+            max_iter=100,
             verbose=2,
-            eps=1e-4,
+            eps=1e-6,
             random_state=seed,
         )
         if stress < best_stress:
@@ -148,12 +147,12 @@ def plot_embedding(names: List[str], groups: List[str], coords: np.ndarray, out_
         try:
             # Kadangi matrix buvo transformuota in-place į dissimilarity,
             # mažiausias dissimilarity d (atmetant 0.0 įstrižainėje) atitinka max_count:
-            # min_d = 1 / (cbrt(max_count) + 1)  =>  max_count = (1 / min_d - 1)^3
+            # min_d = 1 / (ln(max_count + 1) + 1)  =>  max_count = exp(1 / min_d - 1) - 1
             non_zero_d = matrix[matrix > 0.0]
             if non_zero_d.size > 0:
                 min_d = non_zero_d.min()
                 if min_d < 1.0:
-                    max_count = (1.0 / min_d - 1.0) ** 3
+                    max_count = np.exp(1.0 / min_d - 1.0) - 1.0
                 else:
                     max_count = 0.0
             else:
@@ -169,14 +168,21 @@ def plot_embedding(names: List[str], groups: List[str], coords: np.ndarray, out_
             
             total_elements = len(names)
             for i in range(total_elements):
-                if i % 200 == 0 and i > 0:
+                if i % 5000 == 0 and i > 0:
                     print(f"    Paruošta segmentų autoriaus {i}/{total_elements} ryšiams...", flush=True)
-                for j in range(i + 1, total_elements):
-                    d_val = matrix[i, j]
-                    # Jei dissimilarity d >= 1.0 arba d <= 0.0, vadinasi bendrų publikacijų nėra arba tai įstrižainė
-                    if d_val >= 1.0 or d_val <= 0.0:
-                        continue
-                    cnt = (1.0 / d_val - 1.0) ** 3
+                
+                # Vektorizuota paieška eilutėje i (procesas vyksta C lygmeniu ir yra 1000x greitesnis)
+                row_vals = matrix[i, i+1:]
+                valid_mask = (row_vals < 1.0) & (row_vals > 0.0)
+                if not np.any(valid_mask):
+                    continue
+                
+                j_offsets = np.flatnonzero(valid_mask)
+                js = i + 1 + j_offsets
+                
+                for idx_offset, j in enumerate(js):
+                    d_val = row_vals[j_offsets[idx_offset]]
+                    cnt = np.exp(1.0 / d_val - 1.0) - 1.0
                     norm = float(cnt) / max_count
                     segments.append([(x[i], y[i]), (x[j], y[j])])
                     linewidths.append(1.0 + 8.0 * norm)
@@ -252,7 +258,7 @@ def plot_embedding_html(names: List[str], groups: List[str], coords: np.ndarray,
             if non_zero_d.size > 0:
                 min_d = non_zero_d.min()
                 if min_d < 1.0:
-                    max_count = (1.0 / min_d - 1.0) ** 3
+                    max_count = np.exp(1.0 / min_d - 1.0) - 1.0
                 else:
                     max_count = 0.0
             else:
@@ -268,10 +274,15 @@ def plot_embedding_html(names: List[str], groups: List[str], coords: np.ndarray,
             
             total_elements = len(names)
             for i in range(total_elements):
-                for j in range(i + 1, total_elements):
-                    d_val = matrix[i, j]
-                    if d_val >= 1.0 or d_val <= 0.0:
-                        continue
+                row_vals = matrix[i, i+1:]
+                valid_mask = (row_vals < 1.0) & (row_vals > 0.0)
+                if not np.any(valid_mask):
+                    continue
+                
+                j_offsets = np.flatnonzero(valid_mask)
+                js = i + 1 + j_offsets
+                
+                for j in js:
                     line_x.extend([xs[i], xs[j], None])
                     line_y.extend([ys[i], ys[j], None])
                     line_z.extend([zs[i], zs[j], None])
