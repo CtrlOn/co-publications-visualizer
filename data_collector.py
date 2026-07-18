@@ -29,6 +29,11 @@ def _normalize_name_key(name: str) -> str:
 	return " ".join(text.lower().split())
 
 
+def _count_diacritics(name: str) -> int:
+	normalized = unicodedata.normalize("NFKD", name)
+	return sum(1 for ch in normalized if unicodedata.combining(ch))
+
+
 def _parse_authors_with_display(publication_text: str) -> List[Tuple[str, str]]:
 	left = publication_text.split("//", 1)[0].strip()
 	left = left.split(".", 1)[0].strip()
@@ -130,7 +135,14 @@ def collect_employees_and_matrix() -> Dict[str, Any]:
 						
 						for display_name, normalized_key in authors:
 							worker_pub_counts[normalized_key] = worker_pub_counts.get(normalized_key, 0) + 1
-							worker_displays[normalized_key] = display_name
+							
+							# Išsaugome tą vardą, kuris turi daugiausiai diakritinių ženklų (pvz. lietuviškų raidžių su nosinėmis, paukšteliais ir t.t.)
+							current_display = worker_displays.get(normalized_key)
+							if current_display is None:
+								worker_displays[normalized_key] = display_name
+							else:
+								if _count_diacritics(display_name) > _count_diacritics(current_display):
+									worker_displays[normalized_key] = display_name
 							
 							if normalized_key not in worker_faculties:
 								worker_faculties[normalized_key] = {}
