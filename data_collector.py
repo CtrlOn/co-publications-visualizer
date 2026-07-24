@@ -43,7 +43,8 @@ def _parse_authors_with_display(publication_text: str) -> List[Tuple[str, str]]:
 		part = re.sub(r"\([^)]*\)", "", part).strip()
 		if "," in part:
 			surname, names = [piece.strip() for piece in part.split(",", 1)]
-			display_name = f"{surname} {names}".strip()
+			# Svarbu: Apverčiame "Pavardė, Vardas" į "Vardas Pavardė", kad sutaptų su oficialiu VU_darbuotojai.json sąrašu!
+			display_name = f"{names} {surname}".strip()
 		else:
 			display_name = part
 		normalized = _normalize_name_key(display_name)
@@ -61,6 +62,64 @@ def _ensure_output_dirs() -> None:
 def collect_employees_and_matrix() -> Dict[str, Any]:
 	_ensure_output_dirs()
 	
+	# 1. Krauname ir analizuojame darbuotojų JSON failą
+	json_path = os.path.join("authors", "VU_darbuotojai.json")
+	if not os.path.exists(json_path):
+		raise FileNotFoundError(f"Darbuotojų failas '{json_path}' nerastas.")
+		
+	print(f"Kraunamas darbuotojų katalogas: {json_path}...", flush=True)
+	with open(json_path, "r", encoding="utf-8") as f_json:
+		json_data = json.load(f_json)
+		
+	json_worker_displays: Dict[str, str] = {}
+	json_worker_faculties: Dict[str, Dict[str, int]] = {}
+	
+	def traverse(node, current_level1_faculty: str = None):
+		# Išrenkame padalinio pavadinimą ir lygį
+		dept_name = node.get("pavadinimas", "")
+		level = node.get("lygis", 0)
+		
+		# Jei lygis 1, tai yra pagrindinis fakultetas (parent faculty)
+		if level == 1:
+			current_level1_faculty = dept_name
+			
+		# Sukaupiame visus darbuotojus šiame padalinyje
+		employees_list = node.get("darbuotojai", [])
+		for emp in employees_list:
+			name = emp.get("vardas_pavarde", "").strip()
+			if not name:
+				continue
+				
+			norm_key = _normalize_name_key(name)
+			if not norm_key:
+				continue
+				
+			# Išsaugome spelling variantą su daugiausiai diakritinių ženklų
+			curr_disp = json_worker_displays.get(norm_key)
+			if curr_disp is None:
+				json_worker_displays[norm_key] = name
+			else:
+				if _count_diacritics(name) > _count_diacritics(curr_disp):
+					json_worker_displays[norm_key] = name
+					
+			# Registruojame fakulteto pasikartojimą (polimorfiškai downgradinam į 1 lygį)
+			fac_name = current_level1_faculty if current_level1_faculty else "Kita"
+			if norm_key not in json_worker_faculties:
+				json_worker_faculties[norm_key] = {}
+			json_worker_faculties[norm_key][fac_name] = json_worker_faculties[norm_key].get(fac_name, 0) + 1
+			
+		# Keliaujame gilyn į sub-padalinius
+		for sub_dept in node.get("padaliniai", []):
+			traverse(sub_dept, current_level1_faculty)
+			
+	# Pradedame rekursinę paiešką nuo pirmo lygio padalinių
+	for dept in json_data.get("padaliniai", []):
+		traverse(dept)
+		
+	json_employees_set = set(json_worker_displays.keys())
+	print(f"Darbuotojų kataloge rasta unikalių darbuotojų: {len(json_employees_set)}", flush=True)
+	
+	# 2. Skenuojame XLS publikacijas
 	publications_dir = "publications"
 	if not os.path.exists(publications_dir):
 		raise FileNotFoundError(f"Katalogas '{publications_dir}' nerastas.")
@@ -72,13 +131,9 @@ def collect_employees_and_matrix() -> Dict[str, Any]:
 	
 	raw_publications: List[Tuple[str, List[Tuple[str, str]], str]] = []
 	worker_pub_counts: Dict[str, int] = {}
-	worker_displays: Dict[str, str] = {}
-	worker_faculties: Dict[str, Dict[str, int]] = {}
-	employed_workers_set = set() # Čia saugosime visus autorius, kurie bent kartą buvo paryškinti (bold) XLS faile
 	
 	pub_pattern = re.compile(r"^\d+\.$")
 	
-	# 1. Konvertuojame visus XLS failus į UTF-8 CSV ir kartu analizuojame duomenis iš XLS (su formatavimo informacija!)
 	for f in files:
 		xls_path = os.path.join(publications_dir, f)
 		csv_path = os.path.join(CACHE_DIR, "pubs-csv", os.path.splitext(f)[0] + ".csv")
@@ -88,7 +143,8 @@ def collect_employees_and_matrix() -> Dict[str, Any]:
 		faculty_name = match.group(1) if match else name_without_ext
 		
 		print(f"  - Apdorojamas ir konvertuojamas {f}...", flush=True)
-		book = xlrd.open_workbook(xls_path, formatting_info=True)
+		# Užkrauname be formatavimo informacijos (daug greičiau ir mažiau RAM!)
+		book = xlrd.open_workbook(xls_path)
 		sheet = book.sheet_by_index(0)
 		
 		with open(csv_path, "w", encoding="utf-8", newline="") as csv_f:
@@ -108,77 +164,29 @@ def collect_employees_and_matrix() -> Dict[str, Any]:
 							
 						raw_publications.append((pub_text, authors, faculty_name))
 						
-						# Ištraukiame paryškintus (bold) sub-tekstus iš Col 2 (naudodami rich text formatavimą)
-						bold_texts = []
-						runlist = sheet.rich_text_runlist_map.get((r, 2))
-						if runlist:
-							for idx, (char_pos, font_idx) in enumerate(runlist):
-								try:
-									font = book.font_list[font_idx]
-									if font.bold or font.weight > 400:
-										start = char_pos
-										end = runlist[idx+1][0] if idx + 1 < len(runlist) else len(pub_text)
-										bold_texts.append(pub_text[start:end])
-								except Exception:
-									pass
-						else:
-							# Jei nėra runlist, patikriname ar visa celė paryškinta
-							try:
-								xf_idx = sheet.cell_xf_index(r, 2)
-								font = book.font_list[book.xf_list[xf_idx].font_index]
-								if font.bold or font.weight > 400:
-									bold_texts.append(pub_text)
-							except Exception:
-								pass
-								
-						normalized_bolds = { _normalize_name_key(b) for b in bold_texts }
-						
 						for display_name, normalized_key in authors:
 							worker_pub_counts[normalized_key] = worker_pub_counts.get(normalized_key, 0) + 1
 							
-							# Išsaugome tą vardą, kuris turi daugiausiai diakritinių ženklų (pvz. lietuviškų raidžių su nosinėmis, paukšteliais ir t.t.)
-							current_display = worker_displays.get(normalized_key)
-							if current_display is None:
-								worker_displays[normalized_key] = display_name
-							else:
-								if _count_diacritics(display_name) > _count_diacritics(current_display):
-									worker_displays[normalized_key] = display_name
-							
-							if normalized_key not in worker_faculties:
-								worker_faculties[normalized_key] = {}
-							worker_faculties[normalized_key][faculty_name] = worker_faculties[normalized_key].get(faculty_name, 0) + 1
-							
-							# Sutapatiname autorių su paryškintais tekstais (tai reiškia, kad jis yra VU darbuotojas)
-							is_employed = False
-							for nb in normalized_bolds:
-								if normalized_key in nb or nb in normalized_key:
-									is_employed = True
-									break
-									
-							if is_employed:
-								employed_workers_set.add(normalized_key)
-								
 	print(f"Iš viso rasta unikalių autorių publikacijose: {len(worker_pub_counts)}", flush=True)
-	print(f"Iš jų šiuo metu dirba VU (buvo paryškinti XLS): {len(employed_workers_set)}", flush=True)
 	
-	# 3. Atrenkame top aktyviausius autorius, kurie yra šiuo metu įdarbinti VU (paryškinti XLS failuose)
+	# 3. Atrenkame aktyviausius autorius, kurie yra tikri VU darbuotojai (sąrašas iš JSON)
 	sorted_authors = sorted(worker_pub_counts.items(), key=lambda x: x[1], reverse=True)
 	employed_sorted_authors = [
 		(k, count) for k, count in sorted_authors 
-		if k in employed_workers_set
+		if k in json_employees_set
 	]
 	
 	top_authors_keys = [k for k, _ in employed_sorted_authors[:MAX_WORKERS]]
 	top_authors_set = set(top_authors_keys)
-	print(f"Pasirinkta {len(top_authors_keys)} aktyviausių įdarbintų autorių.", flush=True)
+	print(f"Pasirinkta {len(top_authors_keys)} aktyviausių oficialių VU darbuotojų.", flush=True)
 	
 	# 4. Sukuriame darbuotojų sąrašą
 	employees: List[Dict[str, Any]] = []
 	key_to_index: Dict[str, int] = {}
 	
 	for idx, key in enumerate(top_authors_keys):
-		display_name = worker_displays[key]
-		fac_counts = worker_faculties[key]
+		display_name = json_worker_displays[key]
+		fac_counts = json_worker_faculties[key]
 		primary_faculty = max(fac_counts.items(), key=lambda x: x[1])[0]
 		
 		emp_entry = {
