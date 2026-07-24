@@ -18,7 +18,7 @@ MAX_WORKERS = 100000  # Maksimalus darbuotojų skaičius (kad neperkaistų vizua
 
 
 # 2D Vizualizacijos raiškos nustatymai (pagal nutylėjimą 16K: 80x80 in @ 200 DPI = 16000x16000 px)
-PLOT_FIGSIZE = (100, 100)  # Fizinis paveikslėlio dydis coliais (plotis, aukštis)
+PLOT_FIGSIZE = (80, 80)  # Fizinis paveikslėlio dydis coliais (plotis, aukštis)
 PLOT_DPI = 96           # Taškų skaičius colyje (DPI)
 
 
