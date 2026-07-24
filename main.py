@@ -23,9 +23,10 @@ def _clear_cache() -> None:
 			os.remove(cache_path)
 
 
-def _parse_args(argv: list[str]) -> tuple[bool, bool]:
+def _parse_args(argv: list[str]) -> tuple[bool, bool, bool]:
 	links = False
 	render_3d = False
+	bubbles = False
 
 	for arg in argv:
 		if arg == "clean":
@@ -39,6 +40,10 @@ def _parse_args(argv: list[str]) -> tuple[bool, bool]:
 			render_3d = True
 			continue
 
+		if arg == "bubbles":
+			bubbles = True
+			continue
+
 		if arg.startswith("links="):
 			value = arg.split("=", 1)[1]
 			if value in ("1", "true", "yes"):
@@ -48,13 +53,13 @@ def _parse_args(argv: list[str]) -> tuple[bool, bool]:
 
 		raise SystemExit(f"Nezinomas argumentas: {arg}")
 
-	return links, render_3d
+	return links, render_3d, bubbles
 
 
 def main() -> None:
 	args = [arg.lower() for arg in sys.argv[1:]]
 	clean_requested = "clean" in args
-	links, render_3d = _parse_args(args)
+	links, render_3d, bubbles = _parse_args(args)
 
 	if clean_requested:
 		_clear_cache()
@@ -67,7 +72,7 @@ def main() -> None:
 	else:
 		print("Talpykla jau egzistuoja, naudojama esama informacija. Noredami isvalyti talpykla, paleiskite su 'clean' argumentu.")
 
-	visualize(links=links, render_3d=render_3d)
+	visualize(links=links, render_3d=render_3d, bubbles=bubbles)
 	if render_3d:
 		print("Vizualizacija sukurta: output/VU_authors-smacof-3d.html")
 	else:

@@ -22,6 +22,7 @@ python main.py
 - `clean` — Išvalyti talpyklą (cache) ir atlikti naują XLS failų konvertavimą bei analizę iš naujo.
 - `links` — Nubrėžti ryšių linijas tarp autorių pagal bendrų publikacijų skaičių.
 - `3d` — Sukurti interaktyvų trijų dimensijų (3D) HTML grafiką.
+- TODO: bubbles arg.
 
 #### Paleidimo pavyzdys (pilnas perbraižymas su ryšiais):
 ```bash

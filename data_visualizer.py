@@ -127,7 +127,7 @@ def _initials(full_name: str) -> str:
     return ""
 
 
-def plot_embedding(names: List[str], groups: List[str], coords: np.ndarray, out_path: str, matrix: np.ndarray = None, links: bool = False) -> None:
+def plot_embedding(names: List[str], groups: List[str], coords: np.ndarray, out_path: str, matrix: np.ndarray = None, links: bool = False, bubbles: bool = False) -> None:
     print(f"Braizomas grafikas: {os.path.basename(out_path)}", flush=True)
     
     print(f"  [1/6] Inicializuojama drobė ({PLOT_FIGSIZE[0]}x{PLOT_FIGSIZE[1]} in)...", flush=True)
@@ -198,14 +198,18 @@ def plot_embedding(names: List[str], groups: List[str], coords: np.ndarray, out_
         print("  [3/6] Ryšių braižymas praleistas.", flush=True)
 
     print("  [4/6] Braižomi darbuotojų taškai...", flush=True)
-    ax.scatter(x, y, s=400, alpha=0.9, c=colors, zorder=2)
+    node_size = 1600 if bubbles else 400
+    ax.scatter(x, y, s=node_size, alpha=0.9, c=colors, zorder=2)
 
-    print("  [5/6] Pridedamos pilnos autorių pavardės ant grafiko...", flush=True)
-    total_names = len(names)
-    for i, name in enumerate(names):
-        if i % 300 == 0 and i > 0:
-            print(f"    Uždėta {i}/{total_names} autorių vardų...", flush=True)
-        ax.text(x[i], y[i], name, fontsize=12, ha="right", va="bottom", zorder=3)
+    if not bubbles:
+        print("  [5/6] Pridedamos pilnos autorių pavardės ant grafiko...", flush=True)
+        total_names = len(names)
+        for i, name in enumerate(names):
+            if i % 300 == 0 and i > 0:
+                print(f"    Uždėta {i}/{total_names} autorių vardų...", flush=True)
+            ax.text(x[i], y[i], name, fontsize=12, ha="right", va="bottom", zorder=3)
+    else:
+        print("  [5/6] Pasirinktas 'bubbles' režimas - autorių vardų braižymas praleistas.", flush=True)
 
     handles = [
         Line2D([0], [0], marker="o", linestyle="", markersize=20, markerfacecolor=color_map[g], markeredgecolor=color_map[g], label=g)
@@ -224,7 +228,7 @@ def plot_embedding(names: List[str], groups: List[str], coords: np.ndarray, out_
     print("  Paveikslėlis sėkmingai išsaugotas!", flush=True)
 
 
-def plot_embedding_html(names: List[str], groups: List[str], coords: np.ndarray, out_path: str, matrix: np.ndarray = None, links: bool = False) -> None:
+def plot_embedding_html(names: List[str], groups: List[str], coords: np.ndarray, out_path: str, matrix: np.ndarray = None, links: bool = False, bubbles: bool = False) -> None:
     print(f"Braizomas 3D HTML grafikas: {os.path.basename(out_path)}", flush=True)
     unique_groups = sorted(set(groups))
     cmap = plt.get_cmap("tab20")
@@ -239,12 +243,13 @@ def plot_embedding_html(names: List[str], groups: List[str], coords: np.ndarray,
         indices = [i for i, gg in enumerate(groups) if gg == g]
         if not indices:
             continue
+        sz = 16 if bubbles else 4
         trace = go.Scatter3d(
             x=xs[indices].tolist(),
             y=ys[indices].tolist(),
             z=zs[indices].tolist(),
             mode="markers",
-            marker=dict(size=4, color=["rgba(%d,%d,%d,1)" % tuple(int(255 * c) for c in color_map[g][:3]) for _ in indices]),
+            marker=dict(size=sz, color=["rgba(%d,%d,%d,1)" % tuple(int(255 * c) for c in color_map[g][:3]) for _ in indices]),
             text=[names[i] for i in indices],
             textposition="top center",
             name=g,
@@ -319,7 +324,7 @@ def plot_embedding_html(names: List[str], groups: List[str], coords: np.ndarray,
     fig.write_html(out_path, include_plotlyjs=True, full_html=True)
 
 
-def main(links: bool = False, render_3d: bool = False):
+def main(links: bool = False, render_3d: bool = False, bubbles: bool = False):
     os.makedirs(OUTPUT_DIR, exist_ok=True)
     names, groups, mat = load_matrix()
     if mat.size == 0: 
@@ -332,12 +337,12 @@ def main(links: bool = False, render_3d: bool = False):
         smacof_coords_3d = embedding_smacof(dissim, attempts=1, init_coords=pca_coords_3d, n_components=3)
 
         smacof_html = "VU_authors-smacof-3d.html"
-        plot_embedding_html(names, groups, smacof_coords_3d, os.path.join(OUTPUT_DIR, smacof_html), matrix=mat, links=links)
+        plot_embedding_html(names, groups, smacof_coords_3d, os.path.join(OUTPUT_DIR, smacof_html), matrix=mat, links=links, bubbles=bubbles)
     else:
         pca_coords = embedding_pca(dissim, n_components=2)
         smacof_coords = embedding_smacof(dissim, attempts=1, init_coords=pca_coords, n_components=2)
 
-        plot_embedding(names, groups, smacof_coords, os.path.join(OUTPUT_DIR, SMACOF_PLOT_FILE), matrix=mat, links=links)
+        plot_embedding(names, groups, smacof_coords, os.path.join(OUTPUT_DIR, SMACOF_PLOT_FILE), matrix=mat, links=links, bubbles=bubbles)
 
     print("Vizualizavimas baigtas.", flush=True)
 
