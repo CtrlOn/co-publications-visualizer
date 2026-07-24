@@ -81,9 +81,9 @@ def embedding_smacof(dissim: np.ndarray, attempts: int = 1, init_coords: np.ndar
             init=init_coords,
             n_init=1,
             n_jobs=None,
-            max_iter=100,
+            max_iter=1000,
             verbose=2,
-            eps=1e-6,
+            eps=1e-8,
             random_state=0,
         )
         return coords
@@ -101,9 +101,9 @@ def embedding_smacof(dissim: np.ndarray, attempts: int = 1, init_coords: np.ndar
             init=None,
             n_init=1,
             n_jobs=None,
-            max_iter=100,
+            max_iter=1000,
             verbose=2,
-            eps=1e-6,
+            eps=1e-8,
             random_state=seed,
         )
         if stress < best_stress:
